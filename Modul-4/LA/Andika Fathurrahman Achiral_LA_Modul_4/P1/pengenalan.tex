@@ -1,0 +1,659 @@
+\section{Langkah-Langkah Percobaan}
+
+\subsection{Persiapan Alat, Bahan, dan Lingkungan Pemrograman}
+
+Sebelum melaksanakan seluruh rangkaian percobaan, dilakukan persiapan perangkat keras serta konfigurasi lingkungan pengembangan perangkat lunak sebagai berikut:
+
+\begin{enumerate}
+    \item Menyiapkan seluruh alat dan bahan praktikum yang terdiri atas papan mikrokontroler \textbf{ESP32 Dev Module}, modul praktikum, kabel \textit{jumper} \textit{Male-to-Male} dan \textit{Male-to-Female}, layar \textbf{OLED I2C} (SSD1306 $128 \times 64$), \textbf{Motor DC Brushed} dengan \textit{quadrature encoder} terintegrasi (JGA25-370), \textit{pushbutton}, serta kabel USB.
+    \item Membuat proyek baru pada \textbf{PlatformIO} dengan nama \texttt{modul4-interrupt-timer-rtos}, pemilihan papan \textbf{Espressif ESP32 Dev Module} (\texttt{board = esp32dev}), dan \textit{framework} \textbf{Arduino} (\texttt{platform = espressif32@6.5.0}).
+    \item Mengatur konfigurasi pada berkas \texttt{platformio.ini} dengan kecepatan komunikasi serial \texttt{monitor\_speed = 115200} baud serta menambahkan pustaka \texttt{olikraus/U8g2@\^{}2.35.0} pada parameter \texttt{lib\_deps} untuk percobaan yang menggunakan layar OLED I2C (Percobaan 1, 4, dan 5).
+\end{enumerate}
+
+\begin{table}[htbp]
+    \centering
+    \small
+    \setlength{\tabcolsep}{4pt}
+    \caption{Ringkasan Konfigurasi Pin Perangkat Keras pada Setiap Percobaan}
+    \label{tab:konfigurasi_pin_modul4}
+    \begin{tabularx}{\textwidth}{l >{\raggedright\arraybackslash}p{3.2cm} >{\raggedright\arraybackslash}p{2.8cm} >{\raggedright\arraybackslash}X}
+        \toprule
+        \textbf{Percobaan} & \textbf{Komponen} & \textbf{Pin ESP32} & \textbf{Keterangan Konfigurasi} \\
+        \midrule
+        Percobaan 1 & \textit{Pushbutton} & GPIO 27 & Terhubung ke GND (\texttt{INPUT\_PULLUP}, pemicu \textit{interrupt} \texttt{FALLING}) \\
+        & OLED I2C (SDA / SCL) & GPIO 21 / GPIO 22 & Jalur komunikasi I2C dengan suplai 3,3V dan GND \\
+        \midrule
+        Percobaan 2 & Encoder Channel A (C1) & GPIO 32 & Kabel kuning, \texttt{INPUT\_PULLUP}, pemicu \textit{interrupt} \texttt{RISING} \\
+        & Encoder Channel B (C2) & GPIO 33 & Kabel hijau, \texttt{INPUT\_PULLUP}, dibaca di dalam ISR \\
+        & Daya Sensor Encoder & 3,3V--5V / GND & Kabel biru (VCC) dan hitam (GND); kabel motor M1/M2 dilepas \\
+        \midrule
+        Percobaan 3 & LED \textit{On-Board} & GPIO 2 & LED internal papan ESP32 sebagai indikator tugas periodik \\
+        \midrule
+        Percobaan 4 & \textit{Pushbutton} & GPIO 27 & Terhubung ke GND (\texttt{INPUT\_PULLUP}, dibaca secara \textit{polling}) \\
+        & OLED I2C (SDA / SCL) & GPIO 21 / GPIO 22 & Menampilkan animasi roda dan hitung mundur \textit{timeout} WDT \\
+        \midrule
+        Percobaan 5 & OLED I2C (SDA / SCL) & GPIO 21 / GPIO 22 & Menampilkan animasi roda, hasil komputasi, dan nilai \texttt{delta} \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+\subsection{Percobaan 1: External Interrupt pada Kondisi Sistem Hang (Manual Recovery)}
+
+\begin{enumerate}
+    \item Merangkai komponen \textit{pushbutton} pada \textbf{GPIO 27} (ke GND) serta layar OLED I2C pada pin \textbf{SDA (GPIO 21)}, \textbf{SCL (GPIO 22)}, \textbf{3,3V}, dan \textbf{GND}.
+    \item Memastikan pustaka \texttt{olikraus/U8g2@\^{}2.35.0} telah tercantum pada \texttt{platformio.ini}, kemudian mengunggah program tombol darurat (\textit{manual recovery}) dalam kondisi normal dengan baris pemanggilan \texttt{// simulateHang();} masih dikomentari.
+    \item Mengamati animasi roda berputar dan penanda waktu (\texttt{millis()}) pada layar OLED, lalu menekan \textit{pushbutton} saat program berjalan normal untuk memastikan papan ESP32 melakukan \textit{restart}.
+    \item Menghapus tanda komentar (\texttt{//}) pada baris \texttt{simulateHang();} di dalam fungsi \texttt{loop()}, kemudian mengunggah ulang program ke ESP32.
+    \item Mengamati layar OLED selama beberapa detik hingga program memasuki kondisi \textit{hang} (perulangan tak terbatas \texttt{while (true) \{\}}) yang ditandai dengan terhentinya animasi roda.
+    \item Menekan kembali \textit{pushbutton} saat sistem mengalami kondisi \textit{hang} untuk memverifikasi bahwa fungsi \texttt{emergencyISR()} tetap dapat mengeksekusi \texttt{esp\_restart()} secara manual.
+\end{enumerate}
+
+\subsection{Percobaan 2: External Interrupt --- Decoding Quadrature Encoder (Pulsa dan Arah)}
+
+\begin{enumerate}
+    \item Menghubungkan kabel \textit{encoder} motor DC ke ESP32 sesuai konfigurasi: \textbf{Channel A (kuning)} ke \textbf{GPIO 32}, \textbf{Channel B (hijau)} ke \textbf{GPIO 33}, \textbf{VCC (biru)} ke \textbf{3,3V--5V}, dan \textbf{GND (hitam)} ke \textbf{GND}, sedangkan kabel daya motor \textbf{M1 (merah)} dan \textbf{M2 (putih)} dibiarkan tidak terhubung.
+    \item Mengunggah program \textit{decoding quadrature encoder} ke ESP32 dan membuka \textit{Serial Monitor} pada kecepatan 115200 baud.
+    \item Memutar poros motor secara manual menggunakan tangan ke dua arah berlawanan, yaitu searah jarum jam (\textit{Clockwise}/CW) dan berlawanan arah jarum jam (\textit{Counter-Clockwise}/CCW), kemudian mengamati perubahan nilai \texttt{Total Pulsa} serta indikator \texttt{Arah}.
+    \item Memutar poros motor dengan variasi kecepatan pelan dan cepat untuk mengamati pengaruh kecepatan putar terhadap besaran nilai \texttt{Delta} setiap 100 ms.
+    \item Menukar posisi pemasangan kabel \textbf{Channel A (GPIO 32)} dan \textbf{Channel B (GPIO 33)} tanpa mengubah kode program, lalu memutar kembali poros motor untuk mengamati perubahan arah pembacaan.
+\end{enumerate}
+
+\subsection{Percobaan 3: Timer Interrupt}
+
+\begin{enumerate}
+    \item Menghubungkan papan ESP32 ke komputer melalui kabel USB dan menggunakan LED \textit{on-board} pada \textbf{GPIO 2} sebagai keluaran.
+    \item Memastikan pemanggilan fungsi \texttt{loopDenganTimerInterrupt()} aktif (tidak dikomentari) dan \texttt{loopDenganDelay()} dalam keadaan dikomentari, kemudian mengunggah program ke ESP32.
+    \item Membuka \textit{Serial Monitor} (115200 baud), mengamati kedipan LED \textit{on-board} dengan interval 500 ms di tengah beban komputasi \texttt{doHeavyWork()}, serta mencatat beberapa sampel nilai \textit{Timestamp} untuk dihitung rata-ratanya.
+    \item Mengubah kode di dalam \texttt{loop()} dengan mengomentari \texttt{loopDenganTimerInterrupt()} dan mengaktifkan \texttt{loopDenganDelay()}, lalu mengunggah ulang program ke ESP32.
+    \item Membuka kembali \textit{Serial Monitor}, mengamati perilaku kedipan LED, dan mencatat beberapa sampel nilai \textit{Timestamp} pada mode \texttt{delay(500)} untuk dibandingkan dengan mode \textit{timer interrupt}.
+\end{enumerate}
+
+\subsection{Percobaan 4: Watchdog Timer (WDT)}
+
+\begin{enumerate}
+    \item Merangkai \textit{pushbutton} pada \textbf{GPIO 27} (ke GND) dan layar OLED I2C pada pin \textbf{SDA (GPIO 21)}, \textbf{SCL (GPIO 22)}, \textbf{3,3V}, dan \textbf{GND}.
+    \item Mengunggah program \textit{Task Watchdog Timer} (\texttt{WDT\_TIMEOUT\_S = 5} detik) ke ESP32, lalu mengamati animasi roda dan hitung mundur \texttt{Timeout} pada layar OLED.
+    \item Menekan \textit{pushbutton} pada GPIO 27 sebelum waktu hitung mundur 5 detik berakhir untuk memanggil \texttt{esp\_task\_wdt\_reset()} (``memberi makan'' \textit{watchdog}) dan memastikan hitung mundur kembali ke 5,00 detik serta sistem tetap berjalan normal.
+    \item Mensimulasikan kondisi \textit{hang} dengan tidak menekan \textit{pushbutton} hingga hitung mundur \texttt{Timeout} habis (0,00 detik) dan animasi pada layar OLED terhenti.
+    \item Mengamati aktivasi \textit{Watchdog Timer} yang memicu \textit{reset} sistem ESP32 secara otomatis setelah batas waktu tunggu terlampaui.
+\end{enumerate}
+
+\subsection{Percobaan 5: Multitasking dengan FreeRTOS}
+
+\begin{enumerate}
+    \item Menghubungkan layar OLED I2C ke pin \textbf{SDA (GPIO 21)}, \textbf{SCL (GPIO 22)}, \textbf{3,3V}, dan \textbf{GND} pada ESP32.
+    \item Memastikan baris \texttt{// \#define TANPA\_MULTITASKING} dalam keadaan dikomentari agar sistem menjalankan dua \textit{task} paralel (\texttt{taskOledAnim} pada Core 1 dan \texttt{taskHeavyMath} pada Core 0) dengan komunikasi antrean \texttt{resultQueue}, kemudian mengunggah program ke ESP32.
+    \item Mengamati kelancaran animasi roda serta pembaruan nilai \texttt{result random} pada layar OLED, dan mencatat nilai rata-rata \texttt{delta} (ms) yang muncul.
+    \item Menghapus tanda komentar pada \texttt{\#define TANPA\_MULTITASKING} untuk mengubah eksekusi program menjadi mode sekuensial tunggal tanpa FreeRTOS \textit{multitasking}, lalu mengunggah ulang program ke ESP32.
+    \item Mengamati perubahan kelancaran animasi roda pada layar OLED serta mencatat nilai \texttt{delta} (ms) yang dihasilkan untuk dibandingkan dengan mode \textit{multitasking}.
+\end{enumerate}
+
+\section{Analisis Hasil Percobaan}
+
+\subsection{Percobaan 1: External Interrupt pada Kondisi Sistem Hang (Manual Recovery)}
+
+Pada Percobaan 1, dilakukan pengujian mekanisme pemulihan darurat secara manual (\textit{manual recovery}) menggunakan \textit{external interrupt} pada pin \texttt{GPIO 27} yang dikonfigurasi dengan mode \texttt{INPUT\_PULLUP} dan pemicu transisi turun (\texttt{FALLING}). Pengujian dibagi menjadi dua skenario utama, yakni saat program utama (\texttt{loop()}) berjalan normal dan saat fungsi \texttt{simulateHang()} diaktifkan. Rangkuman hasil pengamatan pada kedua kondisi tersebut disajikan pada Tabel~\ref{tab:hasil_percobaan1}.
+
+\begin{table}[htbp]
+    \centering
+    \small
+    \setlength{\tabcolsep}{4pt}
+    \caption{Hasil Pengamatan Mekanisme Manual Recovery pada Percobaan 1}
+    \label{tab:hasil_percobaan1}
+    \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.4cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X}
+        \toprule
+        \textbf{Kondisi Pengujian} & \textbf{Tampilan Layar OLED dan Serial Monitor} & \textbf{Respons Saat Tombol GPIO 27 Ditekan} \\
+        \midrule
+        Operasi Normal (\texttt{simulateHang()} nonaktif) & Animasi roda berputar kontinu dan pencacah \texttt{Waktu} bertambah secara berkala (teramati misalnya \texttt{9352 ms}); \textit{Serial Monitor} mencetak \texttt{loop() berjalan normal...} tiap $\pm 30\text{ ms}$. & ESP32 langsung melakukan \textit{restart} dengan kode \texttt{rst:0xc (SW\_CPU\_RESET)} dan memulai ulang program dari awal. \\
+        \midrule
+        Kondisi Macet (\texttt{simulateHang()} aktif) & Setelah 40 iterasi siklus utama, \textit{Serial Monitor} mencetak \texttt{Mensimulasikan hang! Animasi roda akan berhenti...}, animasi roda membeku, dan nilai \texttt{Waktu} terhenti pada \texttt{2888 ms}. & Meskipun \texttt{loop()} terjebak dalam \texttt{while (true) \{\}}, ESP32 tetap segera melakukan \textit{restart} (\texttt{rst:0xc (SW\_CPU\_RESET)}) dan kembali normal. \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+Berdasarkan hasil pengamatan pada Tabel~\ref{tab:hasil_percobaan1}, pemanggilan fungsi \texttt{esp\_restart()} secara langsung di dalam fungsi \textit{Interrupt Service Routine} (\texttt{emergencyISR()}) terbukti mampu memulihkan mikrokontroler seketika baik pada kondisi operasi normal maupun ketika program utama macet total (\textit{hang}). Pada skenario kedua, setelah 40 kali perulangan \texttt{loop()}, program memasuki blok perulangan tak terbatas \texttt{while (true) \{\}} sehingga CPU tidak lagi mengeksekusi pembaruan layar OLED maupun pengiriman pesan serial, yang tampak dari terhentinya indikator waktu pada angka \texttt{2888 ms}.
+
+Keberhasilan pemulihan darurat pada kondisi \textit{hang} tersebut sesuai dengan prinsip arsitektur perangkat keras \textit{external interrupt} pada ESP32. Sinyal transisi turun pada \texttt{GPIO 27} dideteksi secara langsung oleh pengendali interupsi perangkat keras tanpa bergantung pada kelancaran eksekusi \texttt{loop()}. Selain itu, atribut \texttt{IRAM\_ATTR} memastikan instruksi \texttt{emergencyISR()} tersimpan dan dieksekusi langsung dari memori RAM internal (\textit{Instruction RAM}), sehingga tetap dapat dijalankan kapan saja selama interupsi global tidak dinonaktifkan. Berbeda dengan praktik standar yang hanya menyetel variabel penanda (\texttt{flag}) di dalam ISR, pemanggilan \texttt{esp\_restart()} langsung di dalam ISR merupakan langkah mutlak pada kasus ini karena fungsi \texttt{loop()} yang sedang macet tidak akan pernah mencapai baris pemeriksaan \textit{flag}. Dibandingkan dengan \textit{Watchdog Timer} yang memulihkan sistem secara otomatis setelah periode batas waktu (\textit{timeout}) terlampaui, mekanisme \textit{manual recovery} berbasis \textit{external interrupt} membutuhkan intervensi pengguna tetapi mampu merespons secara instan tanpa jeda waktu tunggu.
+
+\subsection{Percobaan 2: External Interrupt --- Decoding Quadrature Encoder (Pulsa dan Arah)}
+
+Pada Percobaan 2, \textit{external interrupt} pemicu transisi naik (\texttt{RISING}) dipasang pada Channel A (\texttt{GPIO 32}), sementara status logika Channel B (\texttt{GPIO 33}) dibaca di dalam ISR \texttt{encoderA\_ISR()} untuk menerjemahkan arah putaran poros motor DC. Pengamatan dilakukan pada kondisi diam, putaran searah jarum jam (\textit{Clockwise}/CW) dengan variasi kecepatan, putaran berlawanan arah jarum jam (\textit{Counter-Clockwise}/CCW), serta setelah posisi kabel kedua kanal ditukar. Ringkasan data pembacaan \textit{Serial Monitor} tiap interval $100\text{ ms}$ ditampilkan pada Tabel~\ref{tab:hasil_percobaan2}.
+
+\begin{table}[htbp]
+    \centering
+    \small
+    \setlength{\tabcolsep}{4pt}
+    \caption{Hasil Pengamatan Pembacaan Quadrature Encoder pada Percobaan 2}
+    \label{tab:hasil_percobaan2}
+    \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{2.9cm} >{\raggedright\arraybackslash}p{2.3cm} >{\raggedright\arraybackslash}p{2.8cm} >{\raggedright\arraybackslash}X}
+        \toprule
+        \textbf{Kondisi Putaran Poros} & \textbf{Rentang Total Pulsa} & \textbf{Nilai Delta ($100\text{ ms}$)} & \textbf{Status Arah dan Perilaku Sistem} \\
+        \midrule
+        Diam (\textit{Idle}) & \texttt{87} (konstan) & \texttt{0} & Terbaca \texttt{Diam}; tidak terjadi transisi sinyal pada Channel A sehingga pencacah tidak berubah. \\
+        \midrule
+        Putar CW (Pelan--Sedang) & \texttt{3825} $\rightarrow$ \texttt{3862} & \texttt{3} hingga \texttt{20} & Terbaca \texttt{Maju (CW)}; nilai \texttt{Delta} bernilai positif dan menambah akumulasi \texttt{Total Pulsa}. \\
+        \midrule
+        Putar CW (Cepat) & \texttt{3959} $\rightarrow$ \texttt{4253} & \texttt{82} hingga \texttt{100} (turun ke \texttt{5} saat melambat) & Terbaca \texttt{Maju (CW)}; peningkatan kecepatan sudut menghasilkan jumlah pulsa per $100\text{ ms}$ yang jauh lebih besar. \\
+        \midrule
+        Putar CCW (Berlawanan) & \texttt{5783} $\rightarrow$ \texttt{5740} & \texttt{-11} hingga \texttt{-32} & Terbaca \texttt{Mundur (CCW)}; nilai \texttt{Delta} bernilai negatif dan mengurangi akumulasi \texttt{Total Pulsa}. \\
+        \midrule
+        Kabel Channel A dan B Ditukar & Berubah berlawanan & Tanda berbalik ($+$ menjadi $-$) & Putaran fisik CW terbaca sebagai \texttt{Mundur (CCW)}, sedangkan putaran fisik CCW terbaca sebagai \texttt{Maju (CW)}. \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+Data pada Tabel~\ref{tab:hasil_percobaan2} membuktikan bahwa metode \textit{decoding quadrature encoder} berbasis \textit{external interrupt} bekerja secara akurat dan responsif sesuai teori. Analisis terhadap tiga aspek utama percobaan adalah sebagai berikut:
+
+\begin{itemize}
+    \item \textbf{Penentuan Arah Putaran Berdasarkan Beda Fase:} Sinyal keluaran Channel A dan Channel B pada \textit{quadrature encoder} memiliki beda fase sebesar $90^\circ$ listrik. Ketika poros diputar searah jarum jam (CW), sinyal Channel B berada pada kondisi logika \texttt{HIGH} tepat saat sisi naik (\texttt{RISING}) Channel A terjadi, sehingga \texttt{encoderCount} bertambah dan menghasilkan selisih pulsa (\texttt{deltaCount}) positif. Sebaliknya, ketika poros diputar berlawanan arah jarum jam (CCW), Channel B berada pada kondisi logika \texttt{LOW} saat sisi naik Channel A terdeteksi, sehingga \texttt{encoderCount} berkurang dan menghasilkan \texttt{deltaCount} negatif.
+    \item \textbf{Hubungan Kecepatan Putar dengan Nilai Delta:} Karena selisih pulsa \texttt{deltaCount} dihitung setiap periode pencuplikan tetap sebesar $100\text{ ms}$, besarnya nilai mutlak \texttt{Delta} berbanding lurus dengan kecepatan sudut poros motor. Saat poros diputar perlahan, jumlah pulsa yang tertangkap hanya berkisar antara $3$ hingga $20\text{ pulsa}/100\text{ ms}$, sedangkan saat diputar cepat nilai \texttt{Delta} meningkat tajam hingga $82$--$100\text{ pulsa}/100\text{ ms}$ sebelum kembali turun secara bertahap ($56, 37, 17, 5$) ketika poros melambat. Selain itu, penerapan tapis derau (\texttt{abs(currentCount - previousCount) > 600}) dan proteksi \textit{critical section} melalui \texttt{portMUX\_TYPE} menjaga konsistensi data terhadap potensi \textit{race condition} antar-inti prosesor ESP32.
+    \item \textbf{Pengaruh Penukaran Kabel Channel A dan Channel B:} Ketika koneksi fisik kabel Channel A (\texttt{GPIO 32}) dan Channel B (\texttt{GPIO 33}) ditukar tanpa mengubah kode program, urutan fase antara kedua kanal berbalik. Pin pemicu interupsi (\texttt{GPIO 32}) kini menerima sinyal yang sebelumnya berasal dari Channel B, sehingga saat poros diputar CW, pin pembaca arah (\texttt{GPIO 33}) justru berlogika \texttt{LOW}. Akibatnya, pembacaan arah terbalik sepenuhnya dari kondisi semula.
+\end{itemize}
+
+\subsection{Percobaan 3: Timer Interrupt}
+
+Pada Percobaan 3, dilakukan perbandingan ketepatan waktu eksekusi tugas periodik (\textit{toggle} LED \textit{on-board} pada \texttt{GPIO 2} setiap target interval $500\text{ ms}$) di tengah beban komputasi acak \texttt{doHeavyWork()} antara metode \textit{hardware timer interrupt} (\texttt{loopDenganTimerInterrupt()}) dan metode penundaan sekuensial (\texttt{loopDenganDelay()}). Delapan sampel nilai \textit{Timestamp} ($\Delta t = t - t_{\text{prev}}$) yang tercatat pada \textit{Serial Monitor} untuk masing-masing mode dirangkum pada Tabel~\ref{tab:hasil_percobaan3}.
+
+\begin{table}[htbp]
+    \centering
+    \small
+    \caption{Perbandingan Sampel Timestamp Tugas Periodik Antara Timer Interrupt dan Delay Biasa}
+    \label{tab:hasil_percobaan3}
+    \begin{tabular}{c c c}
+        \toprule
+        \textbf{Sampel Ke-} & \textbf{Timestamp Timer Interrupt (ms)} & \textbf{Timestamp Delay Biasa (ms)} \\
+        \midrule
+        1 & 483 & 576 \\
+        2 & 504 & 521 \\
+        3 & 500 & 566 \\
+        4 & 547 & 533 \\
+        5 & 442 & 536 \\
+        6 & 544 & 522 \\
+        7 & 462 & 538 \\
+        8 & 533 & 557 \\
+        \midrule
+        \textbf{Rata-Rata} & \textbf{501,88 ms} & \textbf{543,63 ms} \\
+        \textbf{Selisih dari Target (500 ms)} & \textbf{+1,88 ms (+0,38\%)} & \textbf{+43,63 ms (+8,73\%)} \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+Hasil pengukuran pada Tabel~\ref{tab:hasil_percobaan3} memperlihatkan perbedaan karakteristik pewaktuan yang sangat jelas antara kedua metode:
+
+\begin{itemize}
+    \item \textbf{Kestabilan Jangka Panjang pada Mode Timer Interrupt:} Dengan konfigurasi \texttt{timerBegin(0, 80, true)} (frekuensi pencacahan $80\text{ MHz}/80 = 1\text{ MHz}$ atau $1\text{ }\mu\text{s}$ per \textit{tick}) dan \texttt{timerAlarmWrite(timer, 500000, true)}, perangkat keras Timer 0 membangkitkan interupsi \texttt{onTimer()} tepat setiap $500\text{ ms}$ secara otomatis (\textit{autoreload}). Rata-rata interval yang terukur adalah sebesar $\mathbf{501,88\text{ ms}}$, hanya berselisih $1,88\text{ ms}$ ($0,38\%$) dari target $500\text{ ms}$. Fluktuasi sesaat antar-sampel di sekitar nilai $500\text{ ms}$ (misalnya $547\text{ ms}$ yang langsung diikuti $442\text{ ms}$, serta $544\text{ ms}$ yang diikuti $462\text{ ms}$) terjadi karena pembacaan \texttt{toggleFlag} dan pencatatan \texttt{t = millis()} dilakukan di dalam \texttt{loop()} setelah fungsi \texttt{doHeavyWork()} selesai dieksekusi. Namun, karena pencacah perangkat keras terus berjalan independen tanpa menunggu \texttt{loop()}, keterlambatan pembacaan pada satu siklus otomatis terkompensasi pada siklus berikutnya sehingga tidak terjadi akumulasi pergeseran waktu (\textit{cumulative drift}).
+    \item \textbf{Pergeseran Periode (Drift) pada Mode Delay Biasa:} Pada fungsi \texttt{loopDenganDelay()}, seluruh delapan sampel memiliki durasi di atas $500\text{ ms}$ (rentang $521$--$576\text{ ms}$) dengan nilai rata-rata mencapai $\mathbf{543,63\text{ ms}}$, sehingga mengalami pergeseran sistematis sebesar $+43,63\text{ ms}$ ($+8,73\%$). Hal ini terjadi karena sifat \texttt{delay(500)} yang memblokir (\textit{blocking}) dan dieksekusi secara berurutan setelah \texttt{doHeavyWork()}, sehingga periode total setiap siklus merupakan penjumlahan antara waktu komputasi dan waktu tunda ($T_{\text{total}} = T_{\text{eksekusi}} + 500\text{ ms}$). Akibatnya, setiap variasi lama eksekusi komputasi langsung menggeser jadwal penyalaan LED.
+\end{itemize}
+
+\subsection{Percobaan 4: Watchdog Timer (WDT)}
+
+Pada Percobaan 4, diuji mekanisme pengawasan keandalan sistem menggunakan \textit{Task Watchdog Timer} (\texttt{esp\_task\_wdt.h}) dengan batas waktu tunggu \texttt{WDT\_TIMEOUT\_S = 5} detik dan mode \textit{panic restart} aktif. Hasil pengamatan pada layar OLED dan \textit{Serial Monitor} untuk dua skenario perlakuan tombol pada \texttt{GPIO 27} dirangkum pada Tabel~\ref{tab:hasil_percobaan4}.
+
+\begin{table}[htbp]
+    \centering
+    \small
+    \setlength{\tabcolsep}{4pt}
+    \caption{Hasil Pengamatan Pengujian Task Watchdog Timer pada Percobaan 4}
+    \label{tab:hasil_percobaan4}
+    \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.4cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X}
+        \toprule
+        \textbf{Skenario Perlakuan} & \textbf{Respons Layar OLED} & \textbf{Log Serial Monitor dan Status Sistem} \\
+        \midrule
+        Tombol Ditekan Sebelum 5 Detik (\textit{Feeding WDT}) & Nilai hitung mundur \texttt{Timeout} (misalnya dari \texttt{4.25s}) segera kembali ke \texttt{5.00s} dan animasi roda terus berputar tanpa henti. & Tercetak \texttt{Tombol ditekan -> watchdog di-reset manual}, lalu program melanjutkan eksekusi normal tanpa \textit{reboot}. \\
+        \midrule
+        Tombol Tidak Ditekan Hingga 5 Detik Habis & Hitung mundur \texttt{Timeout} berkurang hingga \texttt{0.00s} dan animasi roda pada layar OLED terhenti sesaat sebelum sistem memulai ulang. & Tercetak pesan \texttt{Rebooting...} diikuti kode \texttt{rst:0xc (SW\_CPU\_RESET)}, dan sistem kembali menjalankan \texttt{setup()} secara otomatis. \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+Berdasarkan hasil pada Tabel~\ref{tab:hasil_percobaan4}, perilaku \textit{Task Watchdog Timer} sesuai dengan landasan teori keandalan sistem tertanam. Selama tombol pada \texttt{GPIO 27} ditekan sebelum batas waktu $5\text{ detik}$ berakhir, program memanggil fungsi \texttt{esp\_task\_wdt\_reset()} yang menyetel ulang pencacah pengawas internal (\textit{feeding the watchdog}) sekaligus mengembalikan variabel tampilan \texttt{downcounter} ke nilai $5,00\text{ detik}$, sehingga sistem dinilai tetap sehat. Sebaliknya, ketika tombol dibiarkan tidak ditekan melebihi $5\text{ detik}$, tidak ada pemanggilan \texttt{esp\_task\_wdt\_reset()} yang diterima oleh perangkat keras pengawas. Kondisi ini disimulasikan sebagai kegagalan respons perangkat lunak (\textit{hang}), sehingga setelah waktu tunggu terlampaui, WDT segera memicu \textit{reset} sistem secara otomatis (\texttt{rst:0xc (SW\_CPU\_RESET)}).
+
+Analisis lebih lanjut terhadap struktur kode memperlihatkan bahwa pada percobaan ini tombol dibaca secara \textit{polling} melalui \texttt{digitalRead(BUTTON\_PIN)} di dalam \texttt{loop()}. Pendekatan \textit{polling} tersebut efektif selama \texttt{loop()} masih berjalan dengan siklus waktu $30\text{ ms}$; namun, apabila \texttt{loop()} benar-benar terjebak dalam perulangan tak terbatas, pembacaan tombol secara \textit{polling} tidak akan pernah dieksekusi dan WDT akan selalu melakukan pemulihan otomatis setiap $5\text{ detik}$. Dengan demikian, WDT memberikan jaminan pemulihan otonom tanpa pengawasan operator, melengkapi fungsi \textit{external interrupt} pada Percobaan 1.
+
+\subsection{Percobaan 5: Multitasking dengan FreeRTOS}
+
+Pada Percobaan 5, dievaluasi kinerja eksekusi paralel dua \textit{task} FreeRTOS pada arsitektur \textit{dual-core} ESP32---yakni \texttt{taskOledAnim} pada Core 1 dan \texttt{taskHeavyMath} pada Core 0 yang bertukar data melalui antrean \texttt{resultQueue}---dibandingkan dengan eksekusi sekuensial tunggal saat makro \texttt{TANPA\_MULTITASKING} diaktifkan. Perbandingan kuantitatif nilai selang waktu pembaruan layar (\texttt{delta}) serta pengamatan visual pada layar OLED disajikan pada Tabel~\ref{tab:hasil_percobaan5}.
+
+\begin{table}[htbp]
+    \centering
+    \small
+    \caption{Perbandingan Kinerja Pembaruan Layar OLED Dengan dan Tanpa FreeRTOS Multitasking}
+    \label{tab:hasil_percobaan5}
+    \begin{tabular}{c c c}
+        \toprule
+        \textbf{Sampel Ke-} & \textbf{Delta Dengan Multitasking (ms)} & \textbf{Delta Tanpa Multitasking (ms)} \\
+        \midrule
+        1 & 82 & 3660 \\
+        2 & 82 & 3658 \\
+        3 & 82 & 3663 \\
+        4 & 84 & 4665 \\
+        5 & 85 & 3653 \\
+        6 & 82 & 3657 \\
+        7 & 83 & --- \\
+        \midrule
+        \textbf{Rata-Rata Delta} & \textbf{82,86 ms} & \textbf{3.826,00 ms} \\
+        \textbf{Laju Penyegaran Efektif} & \textbf{$\approx 12,07\text{ FPS}$} & \textbf{$\approx 0,26\text{ FPS}$} \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+Berdasarkan perbandingan data pada Tabel~\ref{tab:hasil_percobaan5}, penerapan FreeRTOS \textit{multitasking} memberikan peningkatan responsivitas sistem yang sangat signifikan:
+
+\begin{itemize}
+    \item \textbf{Eksekusi Paralel Sejati pada Mode Multitasking:} Dengan memetakan \texttt{taskHeavyMath} ke Core 0 dan \texttt{taskOledAnim} ke Core 1 menggunakan \texttt{xTaskCreatePinnedToCore()}, beban komputasi matematis berat (\texttt{heavyMathOnce()} sebanyak $200.000$ hingga $450.000$ iterasi fungsi akar dan sinus) berjalan sepenuhnya secara paralel pada Core 0 tanpa menghambat pembaruan antarmuka OLED pada Core 1. Nilai \texttt{delta} tercatat sangat stabil di kisaran $82$--$85\text{ ms}$ dengan rata-rata $\mathbf{82,86\text{ ms}}$ (sekitar $15\text{ ms}$ dari \texttt{vTaskDelay(pdMS\_TO\_TICKS(15))} ditambah $\pm 68\text{ ms}$ waktu pengiriman \textit{buffer} I2C ke layar OLED), sehingga animasi roda berputar dengan mulus. Selain itu, penggunaan \texttt{xQueueOverwrite()} pada \texttt{taskHeavyMath} dan \texttt{xQueueReceive()} dengan waktu tunggu nol (\texttt{0}) pada \texttt{taskOledAnim} menjamin pertukaran data yang aman (\textit{thread-safe}) serta bersifat \textit{non-blocking} apabila perhitungan terbaru belum selesai.
+    \item \textbf{Hambatan Eksekusi Sekuensial pada Mode Tanpa Multitasking:} Ketika \texttt{TANPA\_MULTITASKING} diaktifkan, seluruh instruksi dijalankan secara berurutan di dalam satu fungsi \texttt{loop()} pada satu inti CPU. Akibatnya, setiap satu bingkai animasi OLED harus menunggu proses komputasi \texttt{heavyMathOnce()} selesai terlebih dahulu, menyebabkan nilai \texttt{delta} melonjak drastis menjadi $3.653$--$4.665\text{ ms}$ dengan rata-rata $\mathbf{3.826,00\text{ ms}}$ ($\approx 3,83\text{ detik}$ per bingkai). Secara kuantitatif, arsitektur FreeRTOS \textit{dual-core} mampu mempercepat siklus pembaruan layar hingga $\mathbf{46,17\text{ kali}}$ lebih cepat (menurunkan latensi antar-bingkai sebesar $97,83\%$) dibandingkan pendekatan perulangan tunggal konvensional.
+\end{itemize}
+
+\section{Hasil Tugas Modul}
+
+\subsection{Perancangan Sistem dan Simulasi: \textit{Companion Computer} Telemetri dan \textit{Emergency Fail-Safe} pada Drone Otonom}
+
+\subsubsection{Deskripsi dan Arsitektur Sistem}
+Pada wahana udara nirawak otonom (\textit{autonomous quadcopter}) yang menggunakan \textit{flight controller} \textbf{Pixhawk 2.4.8}, tugas pengendalian kestabilan sikap (\textit{attitude control}) dan navigasi berbasis \textit{waypoint} GPS ditangani langsung oleh prosesor utama Pixhawk. Namun, untuk kebutuhan pemantauan jarak jauh, deteksi rintangan tambahan, serta pemicuan protokol darurat (\textit{fail-safe}) secara cepat, diperlukan mikrokontroler pendamping (\textit{companion computer}) berbasis \textbf{ESP32}.
+
+Sistem pendamping ini mengintegrasikan tiga mekanisme pengendalian eksekusi dari Modul 4 secara bersamaan:
+\begin{enumerate}
+    \item \textbf{\textit{External Interrupt} untuk Pemicu Darurat (\textit{Emergency RTL/Override}):} Sinyal perintah pembatalan misi atau \textit{Return-to-Launch} (RTL) dari penerima kendali jarak jauh dihubungkan ke pin interupsi eksternal (\textbf{GPIO 27}). Ketika sinyal darurat masuk, fungsi \textit{Interrupt Service Routine} (ISR) segera memperbarui status darurat secara atomik tanpa menunggu siklus pengiriman data telemetri selesai.
+    \item \textbf{\textit{Multitasking} FreeRTOS \textit{Dual-Core} dan \textit{Queue}:} Beban kerja sistem dibagi ke dalam dua \textit{task} terpisah pada inti prosesor yang berbeda:
+    \begin{itemize}
+        \item \textbf{\texttt{taskFlightMonitor} (Core 1, Prioritas 2):} Bertugas membaca data telemetri dari Pixhawk (ketinggian, tegangan baterai, dan sensor jarak penghalang) secara deterministik setiap 100~ms, mengevaluasi kondisi darurat, serta mengirimkan struktur paket data terbaru ke dalam \textit{queue} menggunakan \texttt{xQueueOverwrite()}.
+        \item \textbf{\texttt{taskTelemetryDisplay} (Core 0, Prioritas 1):} Bertugas mengambil data terbaru dari \textit{queue} secara \textit{non-blocking} (\texttt{xQueueReceive()}), memperbarui tampilan status penerbangan pada layar OLED I2C, serta mengirimkan log telemetri menuju \textit{Ground Control Station} (GCS).
+    \end{itemize}
+    \item \textbf{\textit{Task Watchdog Timer} (WDT) untuk Pemulihan Otomatis:} \textit{Task} pemantau utama pada Core 1 didaftarkan ke dalam pengawasan \textit{Task Watchdog Timer} dengan batas waktu tunggu (\textit{timeout}) selama 5 detik. Apabila terjadi kegagalan perangkat lunak atau \textit{deadlock} komunikasi serial dengan Pixhawk (disimulasikan melalui tombol gangguan pada \textbf{GPIO 26}), WDT akan mendeteksi terhentinya penyegaran (\texttt{esp\_task\_wdt\_reset()}) dan memicu \textit{restart} ESP32 secara otomatis agar sistem pendamping segera pulih.
+\end{enumerate}
+
+\subsubsection{Kode Program Simulasi pada ESP32}
+Simulasi sistem diimplementasikan pada lingkungan PlatformIO menggunakan kerangka kerja Arduino-ESP32 dengan konfigurasi perangkat keras berupa tombol \textit{Emergency RTL} (GPIO 27), tombol simulasi \textit{hang} (GPIO 26), LED indikator status darurat (GPIO 2), dan layar OLED SSD1306 I2C (GPIO 21 dan GPIO 22).
+
+\begin{lstlisting}[language=C++, caption={Kode Simulasi Sistem \textit{Companion Computer} dan \textit{Fail-Safe} Drone Otonom pada ESP32}, label={lst:simulasi_drone_rtos}]
+#include <Arduino.h>
+#include <esp_task_wdt.h>
+#include <Wire.h>
+#include <U8g2lib.h>
+
+#define EMERGENCY_PIN   27   // Tombol pemicu Emergency RTL (External Interrupt)
+#define FAULT_SIM_PIN   26   // Tombol simulasi firmware hang (uji Watchdog)
+#define STATUS_LED_PIN  2    // Indikator aktifnya mode darurat
+#define SDA_PIN         21
+#define SCL_PIN         22
+#define OLED_ADDR       0x3C
+#define WDT_TIMEOUT_S   5    // Batas waktu Watchdog Timer (5 detik)
+
+U8G2_SSD1306_128X64_NONAME_F_HW_I2C oled(U8G2_R0, U8X8_PIN_NONE);
+
+typedef struct {
+    float altitudeM;
+    float batteryVolt;
+    int obstacleCm;
+    bool emergencyActive;
+} TelemetryPacket_t;
+
+QueueHandle_t telemetryQueue;
+volatile bool emergencyFlag = false;
+portMUX_TYPE droneMux = portMUX_INITIALIZER_UNLOCKED;
+
+// ISR External Interrupt untuk merespons perintah darurat secara instan
+void IRAM_ATTR onEmergencyISR() {
+    portENTER_CRITICAL_ISR(&droneMux);
+    emergencyFlag = true;
+    portEXIT_CRITICAL_ISR(&droneMux);
+}
+
+// Task 1 (Core 1): Akuisisi sensor navigasi & pengawasan Watchdog Timer
+void taskFlightMonitor(void *pvParameters) {
+    esp_task_wdt_add(NULL); // Daftarkan task kritis ini ke Watchdog Timer
+
+    float simAltitude = 15.0f;
+    float simBattery = 12.4f;
+
+    while (true) {
+        // Simulasi kondisi sistem hang jika tombol fault ditekan
+        if (digitalRead(FAULT_SIM_PIN) == LOW) {
+            Serial.println("[FAULT] Sistem mengalami hang! Menunggu WDT reset...");
+            while (true) {
+                // Terjebak di infinite loop tanpa memanggil esp_task_wdt_reset()
+            }
+        }
+
+        // Baca flag interupsi darurat secara aman (thread-safe)
+        bool isEmergency;
+        portENTER_CRITICAL(&droneMux);
+        isEmergency = emergencyFlag;
+        portEXIT_CRITICAL(&droneMux);
+
+        // Simulasi pembaruan data telemetri dari Pixhawk 2.4.8
+        simAltitude += (isEmergency ? -0.5f : 0.1f);
+        if (simAltitude < 0.0f) simAltitude = 0.0f;
+        simBattery -= 0.001f;
+        int simObstacle = random(45, 250);
+
+        if (isEmergency || simObstacle < 50) {
+            digitalWrite(STATUS_LED_PIN, HIGH);
+            isEmergency = true;
+        }
+
+        TelemetryPacket_t packet = {
+            simAltitude,
+            simBattery,
+            simObstacle,
+            isEmergency
+        };
+
+        // Kirim paket data terbaru ke task tampilan/telemetri via Queue
+        xQueueOverwrite(telemetryQueue, &packet);
+
+        // "Memberi makan" Watchdog Timer karena task berjalan normal
+        esp_task_wdt_reset();
+        vTaskDelay(pdMS_TO_TICKS(100));
+    }
+}
+
+// Task 2 (Core 0): Pembaruan OLED & transmisi telemetri ke GCS
+void taskTelemetryDisplay(void *pvParameters) {
+    TelemetryPacket_t rxData = {0.0f, 12.6f, 200, false};
+
+    while (true) {
+        // Terima data terbaru tanpa memblokir eksekusi jika antrean kosong
+        xQueueReceive(telemetryQueue, &rxData, 0);
+
+        oled.clearBuffer();
+        oled.setFont(u8g2_font_6x10_tf);
+        oled.setCursor(0, 12);
+        oled.print(rxData.emergencyActive ? "MODE: EMERGENCY RTL!" : "MODE: AUTO WAYPOINT");
+
+        oled.setCursor(0, 28);
+        oled.printf("Alt : %.1f m", rxData.altitudeM);
+
+        oled.setCursor(0, 44);
+        oled.printf("Bat : %.2f V", rxData.batteryVolt);
+
+        oled.setCursor(0, 60);
+        oled.printf("Obs : %d cm", rxData.obstacleCm);
+        oled.sendBuffer();
+
+        Serial.printf("[GCS TELEMETRY] Mode=%s | Alt=%.1fm | Bat=%.2fV | Obs=%dcm\n",
+                      rxData.emergencyActive ? "RTL" : "AUTO",
+                      rxData.altitudeM, rxData.batteryVolt, rxData.obstacleCm);
+
+        vTaskDelay(pdMS_TO_TICKS(250));
+    }
+}
+
+void setup() {
+    Serial.begin(115200);
+    pinMode(EMERGENCY_PIN, INPUT_PULLUP);
+    pinMode(FAULT_SIM_PIN, INPUT_PULLUP);
+    pinMode(STATUS_LED_PIN, OUTPUT);
+    digitalWrite(STATUS_LED_PIN, LOW);
+
+    Wire.begin(SDA_PIN, SCL_PIN);
+    oled.setI2CAddress(OLED_ADDR * 2);
+    oled.begin();
+
+    // Inisialisasi Watchdog Timer dengan auto-restart saat timeout
+    esp_task_wdt_init(WDT_TIMEOUT_S, true);
+
+    // Pasang External Interrupt pada tombol darurat
+    attachInterrupt(digitalPinToInterrupt(EMERGENCY_PIN), onEmergencyISR, FALLING);
+
+    // Buat Queue berkapasitas 1 struktur data telemetri terbaru
+    telemetryQueue = xQueueCreate(1, sizeof(TelemetryPacket_t));
+
+    // Jalankan kedua task pada inti CPU berbeda (Dual-Core)
+    xTaskCreatePinnedToCore(taskFlightMonitor, "FlightMonitor", 4096, NULL, 2, NULL, 1);
+    xTaskCreatePinnedToCore(taskTelemetryDisplay, "TelemetryOLED", 4096, NULL, 1, NULL, 0);
+
+    Serial.println("Sistem Companion Drone Otonom Siap.");
+}
+
+void loop() {
+    // Kosong karena seluruh penjadwalan diatur oleh scheduler FreeRTOS
+}
+\end{lstlisting}
+
+\subsubsection{Hasil Pengujian Simulasi}
+Berdasarkan simulasi yang dijalankan, sistem menunjukkan perilaku sesuai rancangan:
+\begin{itemize}
+    \item \textbf{Kondisi Normal:} \texttt{taskFlightMonitor} pada Core 1 memperbarui data ketinggian, tegangan baterai, dan jarak rintangan setiap 100~ms, sementara \texttt{taskTelemetryDisplay} pada Core 0 menampilkan status \texttt{MODE: AUTO WAYPOINT} pada layar OLED serta mencetak log telemetri secara lancar tanpa saling memblokir.
+    \item \textbf{Kondisi Darurat (\textit{External Interrupt}):} Saat tombol pada GPIO 27 ditekan, \texttt{onEmergencyISR()} langsung aktif seketika, menyalakan indikator LED pada GPIO 2, serta mengubah status penerbangan pada OLED dan telemetri menjadi \texttt{MODE: EMERGENCY RTL!} dengan ketinggian yang mulai menurun secara bertahap.
+    \item \textbf{Kondisi Sistem Macet (\textit{Watchdog Timer}):} Saat tombol simulasi gangguan pada GPIO 26 ditekan, \texttt{taskFlightMonitor} terjebak pada perulangan tak terbatas dan berhenti memanggil \texttt{esp\_task\_wdt\_reset()}. Tepat setelah 5 detik, WDT memicu \textit{reset} perangkat keras pada ESP32 sehingga sistem melakukan \textit{booting} ulang dan kembali ke kondisi operasi normal secara mandiri.
+\end{itemize}
+
+\subsection{Jawaban Pertanyaan Analisis Tugas Modul}
+
+\subsubsection{1. Tingkat Kepentingan \textit{Interrupt}, \textit{Watchdog}, dan \textit{Multitasking} pada Sistem serta Dampak Ketiadaannya}
+Ketiga mekanisme tersebut merupakan fondasi keandalan dan determinisme waktu nyata pada sistem \textit{companion computer} drone otonom:
+\begin{itemize}
+    \item \textbf{Peran \textit{External Interrupt}:} Sangat penting untuk menjamin waktu tanggap instan terhadap perintah darurat (\textit{Emergency RTL/Kill-Switch}) maupun pembacaan sinyal berfrekuensi tinggi. \textbf{Jika tidak diterapkan} (hanya mengandalkan \textit{polling}), sinyal perintah darurat yang berlangsung singkat berisiko terlewat ketika prosesor sedang sibuk memperbarui tampilan OLED atau memproses komunikasi serial MAVLink, yang dapat mengakibatkan wahana menabrak rintangan atau terbang keluar kendali (\textit{fly-away}).
+    \item \textbf{Peran \textit{Multitasking} (FreeRTOS):} Sangat penting untuk memisahkan tugas akuisisi sensor navigasi berprioritas tinggi dari tugas antarmuka maupun komunikasi jaringan yang memiliki latensi fluktuatif. \textbf{Jika tidak diterapkan}, eksekusi program berjalan secara sekuensial tunggal sehingga jeda pengiriman paket telemetri atau pembaruan layar akan menunda pembacaan sensor jarak dan evaluasi keselamatan terbang.
+    \item \textbf{Peran \textit{Watchdog Timer} (WDT):} Sangat penting sebagai mekanisme pemulihan otomatis (\textit{self-recovery}) ketika wahana beroperasi di udara tanpa akses fisik langsung oleh operator. \textbf{Jika tidak diterapkan}, gangguan interferensi elektromagnetik dari motor \textit{brushless}/ESC atau kesalahan paket serial yang menyebabkan perangkat lunak \textit{hang} akan membuat sistem pendamping mati suri secara permanen selama sisa penerbangan.
+\end{itemize}
+
+\subsubsection{2. Evaluasi Metode \texttt{loop()} dengan \texttt{delay()} pada Sistem \textit{Real-Time} serta Alternatif yang Lebih Baik}
+Penggunaan perulangan utama tunggal dengan fungsi \texttt{delay()} \textbf{bukan merupakan praktik terbaik (\textit{best practice})} dalam perancangan sistem waktu nyata (\textit{real-time systems}). Fungsi \texttt{delay()} bekerja secara memblokir (\textit{blocking}) dengan menahan seluruh siklus kerja CPU selama durasi tunda berlangsung, sehingga prosesor tidak dapat merespons perubahan sensor maupun kejadian eksternal pada alur eksekusi yang sama. Selain itu, waktu siklus aktual menjadi bergeser (\textit{time drift}) karena periode total merupakan penjumlahan antara waktu tunda dan waktu eksekusi instruksi di dalam \texttt{loop()} ($T_{\text{total}} = T_{\text{delay}} + T_{\text{eksekusi}}$).
+
+Terdapat tiga metode alternatif yang jauh lebih unggul untuk sistem \textit{real-time}:
+\begin{enumerate}
+    \item \textbf{Penjadwalan \textit{Non-Blocking} Berbasis Waktu (\texttt{millis()} / \texttt{micros()}):} Mengeksekusi tugas periodik dengan membandingkan selisih waktu berjalan terhadap interval target tanpa menghentikan CPU. \textit{Contoh:} Membaca data sensor setiap 50~ms dengan memeriksa \texttt{if (millis() - prevMillis >= 50)} sambil tetap memantau status tombol darurat pada setiap siklus \textit{loop}.
+    \item \textbf{\textit{Hardware Timer Interrupt}:} Memanfaatkan pencacah perangkat keras internal untuk membangkitkan interupsi secara periodik dan presisi tanpa terpengaruh beban komputasi utama. \textit{Contoh:} Pencuplikan sinyal sensor IMU atau pembangkitan sinyal kendali motor PWM pada interval mikrodetik yang konstan.
+    \item \textbf{Penjadwalan Periodik pada RTOS (\texttt{vTaskDelay()} dan \texttt{vTaskDelayUntil()}):} Mengalihkan status \textit{task} menjadi \textit{Blocked} selama periode tunggu sehingga penjadwal (\textit{scheduler}) FreeRTOS dapat menyerahkan sumber daya CPU kepada \textit{task} lain yang siap berjalan. Khususnya, \texttt{vTaskDelayUntil()} menjamin frekuensi eksekusi tetap stabil tanpa pergeseran waktu meskipun lama komputasi di dalam \textit{task} bervariasi. \textit{Contoh:} Menjalankan \textit{task} kendali penerbangan pada Core 1 dengan periode tetap 20~ms sembari menjalankan \textit{task} telemetri nirkabel pada Core 0.
+\end{enumerate}
+
+\subsubsection{3. Mikrokontroler yang Mendukung \textit{Interrupt} dan RTOS serta Tingkat Dukungannya}
+Berbagai keluarga mikrokontroler modern dirancang dengan dukungan perangkat keras untuk penanganan interupsi cepat serta sistem operasi waktu nyata (RTOS), di antaranya:
+
+\begin{table}[htbp]
+    \centering
+    \small
+    \setlength{\tabcolsep}{4pt}
+    \caption{Perbandingan Dukungan \textit{Interrupt} dan RTOS pada Berbagai Keluarga Mikrokontroler}
+    \label{tab:mikrokontroler_rtos}
+    \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.3cm} >{\raggedright\arraybackslash}p{2.2cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X}
+        \toprule
+        \textbf{Mikrokontroler / Arsitektur} & \textbf{Inti CPU} & \textbf{Dukungan \textit{Interrupt}} & \textbf{Dukungan RTOS} \\
+        \midrule
+        \textbf{Espressif ESP32} (Xtensa LX6/LX7, RISC-V) & \textit{Dual-Core} / \textit{Single-Core} 32-bit & Mendukung \textit{external interrupt} pada hampir seluruh pin GPIO, 4 \textit{hardware timer}, serta \textit{Interrupt Matrix} yang dapat dipetakan secara fleksibel ke kedua inti CPU. & Terintegrasi secara natif dengan \textbf{FreeRTOS (SMP \textit{Dual-Core})} pada ESP-IDF dan Arduino core, memungkinkan eksekusi paralel sejati lintas inti. \\
+        \midrule
+        \textbf{STMicroelectronics STM32} (ARM Cortex-M3/M4/M7, mis. STM32F4 / STM32H7) & \textit{Single} / \textit{Dual-Core} 32-bit & Menggunakan \textbf{NVIC (\textit{Nested Vectored Interrupt Controller})} berbasis perangkat keras dengan latensi sangat rendah, \textit{interrupt nesting}, dan prioritas bertingkat. & Mendukung penuh \textbf{FreeRTOS}, \textbf{ChibiOS}, \textbf{Zephyr RTOS}, serta \textbf{NuttX} (yang digunakan pada \textit{flight controller} Pixhawk). \\
+        \midrule
+        \textbf{Raspberry Pi RP2040 / RP2350} (ARM Cortex-M0+ / M33) & \textit{Dual-Core} 32-bit & Dilengkapi NVIC pada masing-masing inti prosesor untuk menangani interupsi GPIO, DMA, komunikasi serial, dan \textit{hardware timer}. & Mendukung \textbf{FreeRTOS (SMP \textit{Dual-Core})} dan \textbf{Zephyr RTOS} dengan pembagian beban tugas antar kedua inti prosesor. \\
+        \midrule
+        \textbf{Microchip SAMD21 / SAMD51} (ARM Cortex-M0+ / M4) & \textit{Single-Core} 32-bit & Memiliki NVIC dan modul \textit{External Interrupt Controller} (EIC) terdedikasi untuk deteksi transisi sinyal berdaya rendah. & Mendukung \textbf{FreeRTOS} dan \textbf{Zephyr RTOS} melalui pustaka CMSIS-RTOS maupun kerangka kerja Arduino/PlatformIO. \\
+        \midrule
+        \textbf{Microchip AVR 8-bit} (ATmega328P / ATmega2560) & \textit{Single-Core} 8-bit & Mendukung \textit{external interrupt} pada pin terbatas (mis. INT0--INT1 pada ATmega328P), \textit{pin change interrupt}, dan \textit{timer interrupt}. & Mendukung portingan ringan \textbf{FreeRTOS}, namun terbatas oleh kapasitas SRAM kecil (2--8~KB) sehingga hanya sesuai untuk \textit{task} sederhana. \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+\section{Kesimpulan}
+
+Berdasarkan rangkaian percobaan yang telah dilaksanakan pada Praktikum Sistem Mikroprosesor dan Sistem Tertanam Modul 4 mengenai \textit{Interrupt, Timer, Watchdog, dan Multitasking} pada mikrokontroler ESP32, diperoleh kesimpulan sebagai berikut:
+
+\begin{enumerate}
+    \item \textbf{Keandalan \textit{External Interrupt} pada Pemulihan Darurat dan Pembacaan Encoder:} \textit{External interrupt} beroperasi pada tingkat perangkat keras secara independen dari alur \texttt{loop()}, sehingga penekanan tombol pada GPIO 27 tetap mampu memicu \texttt{esp\_restart()} (\texttt{rst:0xc}) seketika meskipun program utama terjebak dalam kondisi \textit{hang}. Selain itu, pembacaan sinyal \textit{quadrature encoder} dua kanal dengan pemicu \texttt{RISING} pada Channel A dan pembacaan logika Channel B di dalam ISR berhasil mendeteksi jumlah pulsa, arah putaran CW/CCW berdasarkan beda fase $90^\circ$, serta perubahan kecepatan putar secara presisi.
+    \item \textbf{Presisi Pewaktuan pada \textit{Hardware Timer Interrupt}:} Penggunaan \textit{hardware timer interrupt} bersifat \textit{non-blocking} dan menjaga rata-rata interval tugas periodik tetap stabil di angka $501,88\text{ ms}$ (selisih $+0,38\%$ dari target $500\text{ ms}$) meskipun dibebani komputasi acak, jauh lebih akurat dibandingkan metode \texttt{delay(500)} sekuensial yang mengalami pergeseran waktu menjadi rata-rata $543,63\text{ ms}$ ($+8,73\%$).
+    \item \textbf{Pemulihan Sistem Otomatis melalui \textit{Watchdog Timer} (WDT):} \textit{Task Watchdog Timer} terbukti mampu mengawasi kesehatan eksekusi program secara mandiri; selama penyegaran (\texttt{esp\_task\_wdt\_reset()}) dijalankan sebelum batas waktu $5\text{ detik}$ berakhir sistem tetap beroperasi normal, sedangkan kegagalan penyegaran akibat kondisi \textit{hang} langsung memicu \textit{reset} sistem secara otomatis.
+    \item \textbf{Peningkatan Kinerja dengan FreeRTOS \textit{Multitasking} \textit{Dual-Core}:} Pembagian beban kerja antara komputasi matematis berat pada Core 0 dan pembaruan tampilan layar OLED pada Core 1 dengan komunikasi data aman melalui \textit{queue} menghasilkan waktu pembaruan layar rata-rata sebesar $82,86\text{ ms}$, atau $46,17\text{ kali}$ lebih cepat dibandingkan eksekusi perulangan tunggal tanpa \textit{multitasking} ($3.826,00\text{ ms}$).
+\end{enumerate}
+
+\section{Lampiran}
+\subsection{Dokumentasi Saat Praktikum}
+Berikut merupakan dokumentasi perangkat keras, kode program, serta hasil pengamatan pada layar OLED dan \textit{Serial Monitor} untuk seluruh rangkaian Percobaan 1 hingga Percobaan 5.
+
+% ==================== PERCOBAAN 1 ====================
+\subsubsection*{Dokumentasi Percobaan 1: External Interrupt (Manual Recovery)}
+
+\begin{figure}[H]
+    \centering
+    \begin{minipage}[t]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth, height=4.8cm, keepaspectratio]{dokum/Percobaan 1/Rangkaian setelah upload.jpeg}
+        \caption{Rangkaian ESP32 dan OLED setelah unggah program (Percobaan 1)}
+    \end{minipage}\hfill
+    \begin{minipage}[t]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth, height=4.8cm, keepaspectratio]{dokum/Percobaan 1/Serial monitor saat idle.jpeg}
+        \caption{Tampilan \textit{Serial Monitor} saat sistem berjalan normal}
+    \end{minipage}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \begin{minipage}[t]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth, height=4.8cm, keepaspectratio]{dokum/Percobaan 1/Board restart saat tombol ditekan.jpeg}
+        \caption{Respons \textit{board restart} saat tombol \textit{interrupt} ditekan}
+    \end{minipage}\hfill
+    \begin{minipage}[t]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth, height=4.8cm, keepaspectratio]{dokum/Percobaan 1/Program simulasi hang.jpeg}
+        \caption{Pengaktifan fungsi \texttt{simulateHang()} pada program}
+    \end{minipage}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \begin{minipage}[t]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth, height=4.8cm, keepaspectratio]{dokum/Percobaan 1/Animasi berhenti pada OLED.jpeg}
+        \caption{Animasi roda berhenti pada layar OLED saat kondisi \textit{hang}}
+    \end{minipage}\hfill
+    \begin{minipage}[t]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth, height=4.8cm, keepaspectratio]{dokum/Percobaan 1/Serial monitor saat hang.jpeg}
+        \caption{Pesan simulasi \textit{hang} pada \textit{Serial Monitor}}
+    \end{minipage}
+\end{figure}
+
+% ==================== PERCOBAAN 2 ====================
+\subsubsection*{Dokumentasi Percobaan 2: Decoding Quadrature Encoder}
+
+\begin{figure}[H]
+    \centering
+    \begin{minipage}[t]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth, height=4.8cm, keepaspectratio]{dokum/Percobaan 2/Rangkaian.jpeg}
+        \caption{Rangkaian pengujian \textit{quadrature encoder} motor DC}
+    \end{minipage}\hfill
+    \begin{minipage}[t]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth, height=4.8cm, keepaspectratio]{dokum/Percobaan 2/Serial monitor idle.jpeg}
+        \caption{Pembacaan \textit{encoder} saat kondisi diam (\textit{idle})}
+    \end{minipage}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \begin{minipage}[t]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth, height=4.8cm, keepaspectratio]{dokum/Percobaan 2/Serial monitor CW.jpeg}
+        \caption{Pembacaan pulsa dan arah saat poros diputar CW}
+    \end{minipage}\hfill
+    \begin{minipage}[t]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth, height=4.8cm, keepaspectratio]{dokum/Percobaan 2/Serial monitor CCW.jpeg}
+        \caption{Pembacaan pulsa dan arah saat poros diputar CCW}
+    \end{minipage}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \begin{minipage}[t]{0.55\textwidth}
+        \centering
+        \includegraphics[width=\linewidth, height=4.8cm, keepaspectratio]{dokum/Percobaan 2/Serial monitor CW dengan cepat.jpeg}
+        \caption{Peningkatan nilai \textit{Delta} saat poros diputar CW dengan cepat}
+    \end{minipage}
+\end{figure}
+
+% ==================== PERCOBAAN 3 ====================
+\subsubsection*{Dokumentasi Percobaan 3: Timer Interrupt}
+
+\begin{figure}[H]
+    \centering
+    \begin{minipage}[t]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth, height=4.8cm, keepaspectratio]{dokum/Percobaan 3/Loop timer interrupt.jpeg}
+        \caption{Log \textit{Timestamp} pada mode \textit{Timer Interrupt}}
+    \end{minipage}\hfill
+    \begin{minipage}[t]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth, height=4.8cm, keepaspectratio]{dokum/Percobaan 3/Loop delay.jpeg}
+        \caption{Log \textit{Timestamp} pada mode \texttt{delay()} biasa}
+    \end{minipage}
+\end{figure}
+
+% ==================== PERCOBAAN 4 ====================
+\subsubsection*{Dokumentasi Percobaan 4: Watchdog Timer (WDT)}
+
+\begin{figure}[H]
+    \centering
+    \begin{minipage}[t]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth, height=4.8cm, keepaspectratio]{dokum/Percobaan 4/Rangkaian.jpeg}
+        \caption{Rangkaian pengujian \textit{Task Watchdog Timer} dengan OLED}
+    \end{minipage}\hfill
+    \begin{minipage}[t]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth, height=4.8cm, keepaspectratio]{dokum/Percobaan 4/Serial monitor idle.jpeg}
+        \caption{Tampilan \textit{Serial Monitor} saat menunggu penekanan tombol}
+    \end{minipage}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \begin{minipage}[t]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth, height=4.8cm, keepaspectratio]{dokum/Percobaan 4/Serial monitor watchdog reset.jpeg}
+        \caption{Penyegaran manual WDT saat tombol ditekan sebelum 5 detik}
+    \end{minipage}\hfill
+    \begin{minipage}[t]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth, height=4.8cm, keepaspectratio]{dokum/Percobaan 4/Serial monitor saat timeout.jpeg}
+        \caption{Sistem \textit{rebooting} otomatis setelah \textit{timeout} WDT tercapai}
+    \end{minipage}
+\end{figure}
+
+% ==================== PERCOBAAN 5 ====================
+\subsubsection*{Dokumentasi Percobaan 5: Multitasking dengan FreeRTOS}
+
+\begin{figure}[H]
+    \centering
+    \begin{minipage}[t]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth, height=4.8cm, keepaspectratio]{dokum/Percobaan 5/Rangkaian.jpeg}
+        \caption{Rangkaian pengujian FreeRTOS \textit{multitasking} pada ESP32}
+    \end{minipage}\hfill
+    \begin{minipage}[t]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth, height=4.8cm, keepaspectratio]{dokum/Percobaan 5/Program saat multitasking.jpeg}
+        \caption{Konfigurasi kode program pada mode \textit{multitasking}}
+    \end{minipage}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \begin{minipage}[t]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth, height=4.8cm, keepaspectratio]{dokum/Percobaan 5/Oled saat multitasking.jpeg}
+        \caption{Tampilan OLED pada mode \textit{multitasking} (\texttt{delta: 82 ms})}
+    \end{minipage}\hfill
+    \begin{minipage}[t]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth, height=4.8cm, keepaspectratio]{dokum/Percobaan 5/Serial monitor saat multitasking.jpeg}
+        \caption{Log \textit{delta} pada \textit{Serial Monitor} saat \textit{multitasking} aktif}
+    \end{minipage}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \begin{minipage}[t]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth, height=4.8cm, keepaspectratio]{dokum/Percobaan 5/Oled saat tidak multitasking.jpeg}
+        \caption{Tampilan OLED tanpa \textit{multitasking} (\texttt{delta: 3663 ms})}
+    \end{minipage}\hfill
+    \begin{minipage}[t]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth, height=4.8cm, keepaspectratio]{dokum/Percobaan 5/Serial monitor saat tidak multitasking.jpeg}
+        \caption{Log \textit{delta} pada \textit{Serial Monitor} tanpa \textit{multitasking}}
+    \end{minipage}
+\end{figure}
