@@ -1,0 +1,219 @@
+\section{Pendahuluan}
+
+\subsection{Latar Belakang}
+
+Perkembangan sistem tertanam (\textit{embedded systems}) modern menuntut mikrokontroler tidak hanya mampu mengakuisisi data dari lingkungan melalui sensor, tetapi juga mengolah sinyal tersebut secara waktu nyata (\textit{real-time}) serta mengendalikan aktuator secara presisi dan stabil. Dalam arsitektur kendali berbasis mikrokontroler seperti ESP32, kualitas keputusan yang dihasilkan oleh algoritma kontrol sangat bergantung pada keakuratan informasi keadaan sistem yang diperoleh dari sensor. Oleh karena itu, pemahaman mengenai teknik pemrosesan sinyal sensor (\textit{filtering}) dan perancangan sistem kontrol umpan balik (\textit{closed-loop control}) menjadi kompetensi fundamental dalam rekayasa sistem tertanam.
+
+Dalam implementasi perangkat keras secara fisik, pembacaan sensor mentah jarang sekali menghasilkan sinyal yang sepenuhnya bersih dan ideal. Pada sensor inersia seperti akselerometer IMU MPU6500 maupun sensor kecepatan putar berbasis \textit{quadrature encoder} pada motor DC, sinyal keluaran umumnya mengandung fluktuasi acak atau derau (\textit{noise}). Pada pengukuran kecepatan putar motor menggunakan \textit{encoder}, sifat pencacahan pulsa yang diskret dalam selang waktu tertentu menimbulkan lonjakan nilai mentah yang tajam, terutama ketika motor berputar pada kecepatan rendah. Apabila data mentah yang berderau tersebut langsung diumpankan ke dalam sistem kendali, sinyal koreksi yang dikirimkan ke aktuator akan ikut berfluktuasi sehingga menyebabkan kerja aktuator menjadi kasar dan tidak stabil.
+
+Selain persoalan derau sensor, pengendalian aktuator seperti motor DC arus searah juga menghadapi tantangan dinamika sistem yang non-linear. Metode pengendalian umpan balik paling dasar, yakni kontrol \textit{on-off} (\textit{bang-bang control}), hanya memberikan daya penuh atau memutus daya sama sekali berdasarkan perbandingan terhadap nilai target (\textit{setpoint}), sehingga memicu osilasi kecepatan secara terus-menerus di sekitar target. Sementara itu, penggunaan kontrol \textit{Proportional} (P) saja memang mampu meredam osilasi tersebut, tetapi umumnya menyisakan galat keadaan tunak (\textit{steady-state error}) karena daya kendali menjadi terlalu kecil untuk melawan beban dan gesekan statis awal (\textit{deadzone}) motor saat selisih terhadap target mengecil.
+
+Berdasarkan permasalahan tersebut, praktikum Modul 5 ini dilaksanakan dengan urgensi untuk membekali praktikan kemampuan merancang alur pemrosesan sinyal dan sistem kendali secara utuh. Melalui rangkaian percobaan yang terstruktur, praktikan mempelajari cara mengonversi pulsa \textit{encoder} menjadi besaran kecepatan putar (\textit{Revolutions Per Minute}), membandingkan karakteristik penapisan sinyal menggunakan \textit{Low-Pass Filter} berbasis parameter $\alpha$ dan \textit{Kalman Filter} satu dimensi, serta merancang pengendali \textit{Proportional--Integral--Derivative} (PID) lengkap beserta mekanisme \textit{anti-windup}, kompensasi \textit{deadzone}, dan penalaan (\textit{tuning}) parameter. Penguasaan konsep ini menjadi jembatan penting antara teori sistem kendali diskret dan implementasi program pada mikrokontroler.
+
+Dalam konteks aplikasi dunia nyata dan teknologi masa kini, integrasi antara penapisan sinyal sensor dan kendali umpan balik PID merupakan tulang punggung berbagai sistem otomasi cerdas dan robotika. Pada wahana terbang tanpa awak seperti \textit{quadcopter}, algoritma \textit{filtering} digunakan untuk membersihkan pembacaan sensor inersia dari getaran motor sebelum pengendali PID menghitung koreksi kecepatan tiap baling-baling guna menjaga keseimbangan bodi di udara. Pada mesin manufaktur aditif seperti \textit{3D printer}, kendali gerak (\textit{motion control}) berbasis umpan balik \textit{encoder} memastikan kepala cetak berpindah dengan cepat sekaligus presisi tinggi. Demikian pula pada sektor industri modern, berbagai peralatan produksi otomatis mengandalkan sistem kontrol tertutup untuk mempertahankan konsistensi kecepatan, posisi, maupun variabel proses lainnya meskipun terjadi perubahan beban kerja.
+
+\subsection{Dasar Teori}
+
+Sebelum melaksanakan percobaan pemrosesan sinyal dan kendali kecepatan motor DC, diperlukan pemahaman mengenai konsep dasar konversi sinyal sensor, algoritma penapisan derau, serta prinsip kerja sistem kendali umpan balik. Ringkasan istilah teknis utama yang digunakan dalam modul ini disajikan pada Tabel~\ref{tab:istilah}.
+
+\begin{table}[h!]
+    \centering
+    \caption{Ringkasan istilah teknis pada pemrosesan data sensor dan sistem kontrol.}
+    \label{tab:istilah}
+    \vspace{0.15cm}
+    \begin{tabular}{p{3.8cm} p{11.2cm}}
+        \toprule
+        \textbf{Istilah} & \textbf{Pengertian Teknis} \\
+        \midrule
+        RPM & \textit{Revolutions Per Minute}, yakni jumlah putaran penuh poros motor dalam satu menit. \\
+        CPR & \textit{Counts Per Revolution}, yakni jumlah pulsa listrik yang dihasilkan \textit{encoder} dalam satu kali putaran penuh. \\
+        \textit{Noise} & Fluktuasi acak yang tidak diinginkan pada hasil pembacaan sensor meskipun kondisi fisik sebenarnya berada dalam keadaan stabil. \\
+        \textit{Filter} & Algoritma pemrosesan sinyal yang berfungsi meredam \textit{noise} sehingga keluaran pembacaan menjadi lebih halus. \\
+        \textit{Setpoint} & Nilai target atau acuan yang ingin dicapai oleh sistem kontrol (misalnya target kecepatan 100 RPM). \\
+        \textit{Error} & Selisih antara nilai target (\textit{setpoint}) dan nilai aktual sistem yang terukur pada saat pencuplikan. \\
+        \textit{Steady-state error} & Selisih nilai yang tetap tersisa terhadap \textit{setpoint} meskipun respons sistem telah mencapai kondisi tunak (stabil). \\
+        PID & Metode kontrol umpan balik yang menggabungkan aksi \textit{Proportional}, \textit{Integral}, dan \textit{Derivative} menjadi satu sinyal koreksi. \\
+        \textit{Tuning} & Proses penyesuaian nilai parameter kontroler ($K_p$, $K_i$, dan $K_d$) guna memperoleh karakteristik respons sistem yang optimal. \\
+        \textit{Overshoot} & Lonjakan respons sistem yang melampaui nilai \textit{setpoint} sesaat sebelum akhirnya melandai menuju kondisi stabil. \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\subsubsection{Konversi Pulsa \textit{Quadrature Encoder} ke Kecepatan Putar (RPM)}
+
+Sensor \textit{quadrature encoder} menghasilkan deretan pulsa listrik setiap kali poros motor berputar; semakin tinggi kecepatan putar poros, semakin banyak pula pulsa yang terhitung dalam suatu selang waktu pencuplikan. Selain mengukur kecepatan, penggunaan dua kanal keluaran (Channel A dan Channel B) memungkinkan mikrokontroler mendeteksi arah putaran melalui urutan fasa sinyal: Channel A mendahului Channel B saat poros berputar maju (\textit{clockwise}), sedangkan Channel B mendahului Channel A saat arah putaran berbalik (\textit{counter-clockwise}).
+
+Pada motor DC yang dilengkapi kotak roda gigi (\textit{gearbox}), seperti tipe JGA25-370 yang digunakan pada praktikum ini, jumlah pulsa total untuk satu kali putaran penuh pada poros keluaran akhir ($\text{CPR}_{\text{total}}$) merupakan hasil perkalian antara resolusi dasar \textit{encoder} ($\text{CPR}_{\text{encoder}}$) dengan rasio reduksi \textit{gearbox}:
+\begin{equation}
+    \text{CPR}_{\text{total}} = \text{CPR}_{\text{encoder}} \times \text{Rasio Gearbox}
+\end{equation}
+
+Selanjutnya, kecepatan putar dalam satuan RPM dihitung berdasarkan pertambahan jumlah pulsa ($\Delta\text{Count}$) yang dicacah melalui mekanisme interupsi (\textit{interrupt}) selama selang waktu pencuplikan $\Delta t$ (dalam satuan detik):
+\begin{equation}
+    \text{RPM} = \left( \frac{\Delta\text{Count}}{\Delta t} \right) \times \left( \frac{60}{\text{CPR}_{\text{total}}} \right)
+\end{equation}
+Meskipun nilai konstanta pulsa per putaran dapat diestimasi dari spesifikasi lembar data motor (sekitar $102$ pulsa per putaran pada motor JGA25-370 1000 RPM), toleransi mekanis membuat kalibrasi langsung tetap menjadi acuan paling presisi. Selain itu, pada tahap pembacaan pulsa perlu diterapkan ambang batas penolak derau (\textit{pulse noise rejection}) untuk mengabaikan lonjakan hitungan pulsa ekstrem yang tidak wajar dalam satu periode pencuplikan.
+
+\subsubsection{\textit{Low-Pass Filter} Berbasis Alpha ($\alpha$)}
+
+Sinyal RPM mentah yang dihitung langsung dari pencacahan pulsa diskret maupun sinyal percepatan dari akselerometer MPU6500 (dengan sensitivitas bawaan $\pm 2g$ atau $16384\text{ LSB}/g$ melalui komunikasi I2C) umumnya memiliki komponen frekuensi tinggi berupa \textit{noise}. Metode paling sederhana untuk meredam fluktuasi tersebut adalah \textit{Low-Pass Filter} berbasis parameter $\alpha$ atau dikenal sebagai \textit{Exponential Moving Average} (EMA), yang dirumuskan secara rekursif sebagai:
+\begin{equation}
+    y_{\text{baru}} = \alpha \cdot y_{\text{lama}} + (1 - \alpha) \cdot x_{\text{baru}}
+\end{equation}
+dengan $y_{\text{baru}}$ menyatakan nilai terfilter saat ini, $y_{\text{lama}}$ menyatakan nilai terfilter pada siklus sebelumnya, $x_{\text{baru}}$ adalah data pengukuran mentah terbaru, dan $\alpha$ merupakan koefisien pembobot bernilai antara $0$ hingga $1$.
+
+Pemilihan nilai $\alpha$ menentukan kompromi (\textit{trade-off}) antara tingkat kehalusan sinyal dan kecepatan respons sistem:
+\begin{itemize}
+    \item Nilai $\alpha$ yang besar (mendekati $1$) memberikan bobot dominan pada riwayat sinyal sebelumnya sehingga keluaran menjadi sangat halus, namun menimbulkan tundaan fasa (\textit{phase lag}) yang besar ketika kecepatan fisik berubah secara tiba-tiba.
+    \item Nilai $\alpha$ yang kecil (mendekati $0$) membuat keluaran lebih cepat mengikuti perubahan sinyal mentah, tetapi kemampuan peredaman deraunya menjadi berkurang.
+\end{itemize}
+Keunggulan utama filter ini adalah beban komputasinya yang sangat ringan dan hanya membutuhkan satu parameter penalaan ($\alpha$). Namun, karena bobotnya bersifat statis, filter ini tidak dapat menyesuaikan diri secara dinamis ketika karakteristik derau sistem berubah.
+
+\subsubsection{\textit{Kalman Filter} Satu Dimensi (1D)}
+
+\textit{Kalman Filter} merupakan algoritma estimasi keadaan (\textit{state estimation}) optimal yang menggabungkan dua sumber informasi pada setiap siklus waktu: prediksi keadaan berdasarkan model estimasi sebelumnya dan data pengukuran terbaru dari sensor. Berbeda dengan \textit{Low-Pass Filter} berbasis $\alpha$ yang memakai bobot tetap, \textit{Kalman Filter} menghitung ulang faktor pembobot optimalnya---yang disebut \textit{Kalman Gain} ($K$)---secara adaptif pada setiap siklus berdasarkan tingkat ketidakpastian model dan sensor.
+
+Perilaku \textit{Kalman Filter} satu dimensi diatur oleh dua parameter kovariansi derau:
+\begin{itemize}
+    \item \textbf{Process Noise Covariance ($Q$):} merepresentasikan seberapa besar nilai fisik sebenarnya diperkirakan berubah dari satu waktu pencuplikan ke waktu berikutnya. Nilai $Q$ yang lebih besar membuat filter lebih responsif mengikuti perubahan dinamis sistem.
+    \item \textbf{Measurement Noise Covariance ($R$):} merepresentasikan tingkat derau atau ketidakpastian pengukuran sensor. Nilai $R$ yang lebih besar membuat filter lebih kuat meredam fluktuasi dari pembacaan sensor.
+\end{itemize}
+
+Pada setiap siklus pencuplikan, algoritma \textit{Kalman Filter} 1D bekerja melalui dua tahapan berurutan, yaitu tahap prediksi (\textit{Predict}) dan tahap pembaruan (\textit{Update}):
+\begin{align}
+    \text{Tahap Predict:} \quad P_k^- &= P_{k-1} + Q \\
+    \text{Tahap Update:} \quad K_k &= \frac{P_k^-}{P_k^- + R} \\
+    X_k &= X_{k-1} + K_k \left( z_k - X_{k-1} \right) \\
+    P_k &= (1 - K_k) P_k^-
+\end{align}
+di mana $X_k$ adalah nilai estimasi keadaan terbaik pada langkah ke-$k$, $z_k$ adalah hasil pengukuran sensor terbaru, $P_k$ adalah kovariansi galat estimasi (semakin kecil nilainya, semakin tinggi kepercayaan terhadap estimasi $X_k$), dan $K_k$ adalah \textit{Kalman Gain} yang menentukan proporsi koreksi dari data pengukuran baru.
+
+\subsubsection{Sistem Kontrol \textit{Closed-Loop}: Kontrol \textit{On-Off} dan \textit{Proportional} (P)}
+
+Sistem kontrol loop tertutup (\textit{closed-loop}) bekerja dengan cara memantau keluaran aktual sistem secara kontinu menggunakan sensor sebagai umpan balik (\textit{feedback}), membandingkannya dengan nilai acuan yang diinginkan (\textit{setpoint}), serta menghitung nilai selisih (\textit{error}) sebagai dasar pembangkitan sinyal kendali bagi aktuator:
+\begin{equation}
+    e(t) = \text{Setpoint} - y_{\text{terukur}}(t)
+\end{equation}
+
+Dua bentuk paling mendasar dari pengendali umpan balik meliputi:
+\begin{itemize}
+    \item \textbf{Kontrol \textit{On-Off} (\textit{Bang-Bang Control}):} Aktuator diberi sinyal daya penuh (misalnya $\text{PWM} = 255$) apabila nilai aktual berada di bawah \textit{setpoint} ($e(t) > 0$), dan dimatikan sepenuhnya ($\text{PWM} = 0$) ketika nilai aktual mencapai atau melampaui \textit{setpoint} ($e(t) \le 0$). Meskipun algoritmanya sangat sederhana, metode ini menyebabkan kecepatan motor berosilasi secara terus-menerus di sekitar nilai target dan menimbulkan getaran mekanis.
+    \item \textbf{Kontrol \textit{Proportional} (P):} Besarnya sinyal kendali diatur sebanding lurus dengan nilai \textit{error} pada saat itu, yakni $u(t) = K_p \cdot e(t)$, dengan $K_p$ sebagai konstanta penguatan proporsional. Kontrol P menghasilkan respons yang jauh lebih stabil dibandingkan kontrol \textit{on-off}, tetapi pada praktiknya tetap menyisakan \textit{steady-state error} karena ketika nilai aktual mendekati target, hasil perkalian $K_p \cdot e(t)$ menjadi terlalu kecil untuk mengimbangi beban mekanis dan gesekan motor.
+\end{itemize}
+
+\subsubsection{Kontrol \textit{Proportional--Integral--Derivative} (PID)}
+
+Kontroler PID menyempurnakan kontrol \textit{Proportional} dengan memadukan tiga suku koreksi yang masing-masing berperan mengatasi karakteristik dinamika sistem yang berbeda:
+\begin{itemize}
+    \item \textbf{Suku \textit{Proportional} (P):} Menghasilkan aksi kendali yang proporsional terhadap besar \textit{error} saat ini untuk mempercepat respons awal menuju \textit{setpoint}.
+    \item \textbf{Suku \textit{Integral} (I):} Mengakumulasikan nilai \textit{error} terhadap selang waktu pencuplikan ($\sum e \cdot \Delta t$). Selama masih terdapat selisih terhadap target, nilai akumulasi integral akan terus bertambah hingga cukup besar untuk mengeliminasi \textit{steady-state error}.
+    \item \textbf{Suku \textit{Derivative} (D):} Menghitung laju perubahan \textit{error} terhadap waktu ($\frac{e(t) - e(t-\Delta t)}{\Delta t}$). Suku ini memberikan efek peredaman (\textit{damping}) ketika kecepatan motor mendekati target dengan laju tinggi, sehingga menekan lonjakan \textit{overshoot} dan mempercepat waktu tunak (\textit{settling time}).
+\end{itemize}
+
+Dalam bentuk diskret untuk implementasi pada mikrokontroler dengan periode pencuplikan $\Delta t$, keluaran kontroler PID dinyatakan sebagai penjumlahan ketiga komponen tersebut:
+\begin{equation}
+    u(t) = K_p \, e(t) + K_i \sum_{n=0}^{k} e(n)\,\Delta t + K_d \, \frac{e(k) - e(k-1)}{\Delta t}
+\end{equation}
+
+Agar kontroler PID dapat bekerja secara andal pada perangkat keras fisik (ESP32 dan driver motor L298N), terdapat tiga aspek praktis yang wajib diperhatikan:
+\begin{enumerate}
+    \item \textbf{\textit{Anti-Windup} (\textit{Integral Clamping}):} Pembatasan nilai akumulasi galat integral pada rentang batas tertentu guna mencegah fenomena \textit{integral windup}, yakni membengkaknya suku integral secara berlebihan ketika aktuator mengalami saturasi PWM atau poros motor tertahan beban dalam waktu lama.
+    \item \textbf{Kompensasi \textit{Deadzone} Motor ($\text{PWM}_{\min}$):} Motor DC memerlukan tegangan atau nilai siklus kerja PWM ambang minimum agar mampu mengatasi gesekan statis awal. Oleh karena itu, apabila keluaran PID bernilai positif kecil di bawah ambang tersebut saat \textit{setpoint} tidak nol, nilainya perlu dinaikkan ke batas $\text{PWM}_{\min}$ agar poros motor mulai berputar.
+    \item \textbf{Penalaan Parameter (\textit{Tuning}):} Penentuan kombinasi nilai $K_p$, $K_i$, dan $K_d$ dilakukan secara bertahap dengan mengamati bentuk kurva respons transien terhadap perubahan \textit{setpoint}, sehingga dapat dihindari kondisi respons yang terlalu lambat (\textit{overdamped}), berosilasi berlebihan (\textit{underdamped}), maupun tidak stabil, hingga tercapai respons optimal (\textit{well-tuned}).
+\end{enumerate}
+
+%===========================================================%
+\section*{Tugas Pendahuluan}
+
+\begin{enumerate}
+    \item \textbf{Cara Kerja, Keunggulan, dan Kelemahan Komunikasi SPI, I2C, dan UART pada Sistem Tertanam}
+    
+    \begin{itemize}
+        \item \textbf{SPI (Serial Peripheral Interface)}
+        \begin{itemize}
+            \item \textbf{Cara Kerja:} Protokol komunikasi serial \textbf{sinkron} dan \textbf{\textit{full-duplex}} berbasis arsitektur \textit{master-slave}. Komunikasi menggunakan empat jalur utama, yaitu \textbf{SCLK} (\textit{Serial Clock} dari \textit{master}), \textbf{MOSI} (\textit{Master Out Slave In}), \textbf{MISO} (\textit{Master In Slave Out}), serta \textbf{SS/CS} (\textit{Slave Select / Chip Select}, aktif rendah) untuk memilih perangkat \textit{slave} tujuan. Pergeseran bit data terjadi serentak pada setiap tepi pulsa \textit{clock} sesuai pengaturan \textit{Clock Polarity} (CPOL) dan \textit{Clock Phase} (CPHA).
+            \item \textbf{Keunggulan:} Kecepatan transfer data sangat tinggi (hingga puluhan MHz), mampu mengirim dan menerima data secara bersamaan (\textit{full-duplex}), serta struktur perangkat keras sederhana tanpa \textit{overhead} alamat maupun bit \textit{acknowledgment}.
+            \item \textbf{Kelemahan:} Boros pin I/O karena setiap tambahan perangkat \textit{slave} membutuhkan jalur CS tersendiri (kecuali topologi \textit{daisy-chain}), tidak memiliki mekanisme ACK bawaan untuk memverifikasi penerimaan data, dan hanya andal untuk jarak pendek dalam satu PCB.
+        \end{itemize}
+
+        \item \textbf{I2C (Inter-Integrated Circuit)}
+        \begin{itemize}
+            \item \textbf{Cara Kerja:} Protokol komunikasi serial \textbf{sinkron} dan \textbf{\textit{half-duplex}} yang mendukung konfigurasi \textit{multi-master} dan \textit{multi-slave} hanya dengan dua jalur dua arah, yaitu \textbf{SDA} (\textit{Serial Data}) dan \textbf{SCL} (\textit{Serial Clock}). Kedua jalur bertipe \textit{open-drain} sehingga wajib dilengkapi resistor \textit{pull-up} ke $V_{CC}$. Transaksi diawali kondisi \textbf{START} (SDA turun saat SCL tinggi), pengiriman 7-bit atau 10-bit \textbf{alamat \textit{slave}} beserta 1-bit \textbf{R/W}, respons \textbf{ACK/NACK}, transfer paket data 8-bit diikuti ACK tiap \textit{byte}, lalu ditutup kondisi \textbf{STOP} (SDA naik saat SCL tinggi).
+            \item \textbf{Keunggulan:} Sangat hemat pin (cukup dua jalur untuk banyak sensor/aktuator dengan alamat unik), dilengkapi bit ACK/NACK sebagai verifikasi penerimaan data, serta mendukung fitur \textit{clock stretching}.
+            \item \textbf{Kelemahan:} Kecepatan transfer lebih rendah dibanding SPI (umumnya $100\text{ kHz}$ pada \textit{Standard Mode} dan $400\text{ kHz}$ pada \textit{Fast Mode}), bersifat \textit{half-duplex}, rentan terhadap kapasitansi jalur pada kabel panjang, serta berisiko konflik alamat apabila dua perangkat memiliki alamat bawaan yang sama.
+        \end{itemize}
+
+        \item \textbf{UART (Universal Asynchronous Receiver-Transmitter)}
+        \begin{itemize}
+            \item \textbf{Cara Kerja:} Protokol komunikasi serial \textbf{asinkron} \textit{point-to-point} (\textit{full-duplex}) antara dua perangkat tanpa sinyal \textit{clock} bersama. Pengkabelan dilakukan dengan menyilangkan jalur \textbf{TX} (\textit{Transmit}) ke \textbf{RX} (\textit{Receive}) perangkat lawan disertai referensi \textbf{GND} bersama. Kedua perangkat harus memakai \textbf{\textit{baud rate}} yang identik (misalnya $9600$ atau $115200\text{ bps}$). Setiap paket data dibingkai (\textit{framing}) dengan 1 \textbf{\textit{start bit}} (logika 0), 5--9 \textbf{\textit{data bits}} (umumnya 8 bit, LSB lebih dulu), 1 \textbf{\textit{parity bit}} opsional untuk pengecekan galat, dan 1--2 \textbf{\textit{stop bit}} (logika 1).
+            \item \textbf{Keunggulan:} Tidak membutuhkan jalur \textit{clock} sehingga kabel minimal, menjadi standar utama untuk \textit{debugging} (Serial Monitor) maupun komunikasi dengan modul eksternal (GPS, Bluetooth, seluler), serta mendukung jarak lebih jauh jika dipadukan dengan standar RS-232 atau RS-485.
+            \item \textbf{Kelemahan:} Terbatas pada komunikasi dua perangkat (\textit{point-to-point}), memerlukan akurasi frekuensi \textit{clock} kedua sisi agar tidak terjadi \textit{framing error}, serta laju transfer data lebih lambat dibanding SPI.
+        \end{itemize}
+    \end{itemize}
+
+    \item \textbf{Mekanisme \textit{Clock Stretching} pada Protokol I2C}
+    \begin{itemize}
+        \item \textbf{Pengertian:} \textbf{\textit{Clock stretching}} adalah mekanisme kendali aliran (\textit{flow control}) pada bus I2C di mana perangkat \textit{slave} memperlambat laju komunikasi dengan menahan jalur \textbf{SCL} tetap pada kondisi rendah (\textbf{LOW}) setelah menerima atau sebelum mengirimkan data.
+        \item \textbf{Mekanisme Pencegahan Kehilangan Data:}
+        \begin{enumerate}
+            \item Jalur SCL bersifat \textit{open-drain} dengan resistor \textit{pull-up} (logika \textit{wired-AND}), sehingga jalur fisik SCL hanya akan bernilai \textbf{HIGH} apabila \textit{master} dan \textit{slave} sama-sama melepaskan jalur tersebut.
+            \item Ketika \textit{slave} membutuhkan waktu tambahan (misalnya untuk memproses data internal, menyelesaikan konversi sensor, atau mengosongkan \textit{buffer} penerima) setelah bit ke-8 atau sebelum fase ACK, \textit{slave} menarik jalur SCL ke \textbf{GND (LOW)}.
+            \item Saat \textit{master} melepaskan jalur SCL untuk memulai pulsa \textit{clock} berikutnya, \textit{master} membaca kembali kondisi fisik pin SCL dan mendeteksi bahwa tegangannya masih tertahan \textbf{LOW}.
+            \item \textit{Master} otomatis memasuki kondisi tunggu (\textit{wait state}) hingga \textit{slave} selesai memproses data dan melepaskan jalur SCL kembali ke \textbf{HIGH}. Dengan sinkronisasi ini, \textit{master} tidak mengirim bit baru sebelum \textit{slave} siap sehingga \textbf{\textit{buffer overrun}} dan \textbf{kehilangan data} dapat dicegah.
+        \end{enumerate}
+    \end{itemize}
+
+    \item \textbf{Konsep Kerja PWM pada ESP32 melalui Peripheral LEDC}
+    \begin{itemize}
+        \item \textbf{Konsep Kerja Peripheral LEDC:} Modul \textbf{LEDC (\textit{LED Control})} pada ESP32 merupakan pembangkit sinyal PWM berbasis \textit{hardware timer} yang menghasilkan sinyal gelombang kotak secara mandiri tanpa membebani CPU. Setiap kanal LEDC membandingkan nilai pencacah (\textit{counter}) dari \textit{timer} sumber terhadap nilai ambang \textit{duty cycle} pada register: sinyal keluaran akan bernilai \textbf{HIGH} selama nilai \textit{counter} lebih kecil daripada nilai \textit{duty}, kemudian berubah menjadi \textbf{LOW} hingga satu siklus periode \textit{timer} selesai.
+        \item \textbf{Hubungan Resolusi Bit, Frekuensi PWM, dan \textit{Duty Cycle}:}
+        \begin{itemize}
+            \item \textbf{Resolusi Bit ($R$):} Menentukan ketelitian pembagian satu periode gelombang PWM menjadi $2^R$ langkah diskrit (pada ESP32 umumnya 1 hingga 16 bit; contohnya resolusi 8-bit membagi periode menjadi $2^8 = 256$ tingkat dari $0$ hingga $255$).
+            \item \textbf{Nilai \textit{Duty Cycle} ($D$):} Menunjukkan proporsi waktu sinyal berada pada kondisi aktif (\textbf{HIGH}) dalam satu periode penuh ($T$). Secara matematis dirumuskan sebagai:
+            $$\text{Duty Cycle (\%)} = \frac{D}{2^R - 1} \times 100\%$$
+            Nilai $D = 0$ menghasilkan tegangan rata-rata $0\text{ V}$ ($0\%$), sedangkan $D = 2^R - 1$ menghasilkan tegangan rata-rata mendekati $3,3\text{ V}$ ($100\%$).
+            \item \textbf{Keterkaitan Frekuensi PWM ($f_{\text{PWM}}$) dan Resolusi ($R$):} Keduanya memiliki hubungan \textbf{berbanding terbalik} karena dibatasi oleh frekuensi sumber \textit{clock} peripheral ($f_{\text{clk}}$, misalnya $80\text{ MHz}$ dari APB\_CLK):
+            $$f_{\text{PWM}} \times 2^R \le f_{\text{clk}}$$
+            Semakin tinggi frekuensi PWM yang ditetapkan, semakin sedikit jumlah cacahan \textit{clock} dalam satu periode sehingga resolusi bit maksimum yang tersedia menjadi lebih kecil, dan sebaliknya.
+        \end{itemize}
+    \end{itemize}
+
+    \item \textbf{Proses Konversi ADC dan DAC serta Faktor Akurasi ADC pada ESP32}
+    \begin{itemize}
+        \item \textbf{Proses Konversi Analog ke Digital (ADC):} ESP32 menggunakan arsitektur \textbf{SAR ADC (\textit{Successive Approximation Register})} dengan resolusi standar \textbf{12-bit} (rentang nilai $0$--$4095$). Tahapannya meliputi:
+        \begin{enumerate}
+            \item \textbf{\textit{Sample and Hold}:} Kapasitor internal mencuplik dan menahan tegangan input analog agar tetap stabil selama proses konversi berlangsung.
+            \item \textbf{Aproksimasi Biner:} Komparator membandingkan tegangan input terhadap tegangan referensi internal secara bertahap dari bit paling signifikan (MSB) hingga bit paling tidak signifikan (LSB).
+            \item \textbf{Kuantisasi Digital:} Hasil perbandingan dikodekan menjadi bilangan bulat digital sesuai persamaan:
+            $$\text{Nilai ADC} = \left\lfloor \frac{V_{\text{in}}}{V_{\text{ref}}} \times (2^{12} - 1) \right\rfloor$$
+        \end{enumerate}
+
+        \item \textbf{Proses Konversi Digital ke Analog (DAC):} ESP32 dilengkapi dua kanal DAC internal \textbf{8-bit} (pada pin \textbf{GPIO25} dan \textbf{GPIO26}) berbasis jaringan resistor pembagi tegangan (\textit{resistor string}). Nilai digital 8-bit ($0$--$255$) yang ditulis ke register DAC mengatur sakelar pembagi tegangan terhadap catu daya $V_{\text{DD}} \approx 3,3\text{ V}$ untuk menghasilkan tegangan analog kontinu murni:
+        $$V_{\text{out}} = \frac{\text{Nilai DAC}}{255} \times V_{\text{DD}}$$
+
+        \item \textbf{Faktor yang Memengaruhi Akurasi Pembacaan ADC ESP32:}
+        \begin{itemize}
+            \item \textbf{Non-linearitas Kurva Respons:} Respons ADC ESP32 tidak sepenuhnya linear pada daerah dekat batas bawah ($< 0,1\text{ V}$) dan mengalami saturasi dini pada ujung batas atas ($> 3,1\text{ V}$).
+            \item \textbf{Variasi Tegangan Referensi ($V_{\text{ref}}$):} Nilai nominal $V_{\text{ref}}$ internal adalah $1,1\text{ V}$, tetapi bervariasi antar-chip di kisaran $1,0\text{ V}$--$1,2\text{ V}$ sehingga membutuhkan kalibrasi berbasis data \textit{eFuse}.
+            \item \textbf{\textit{Noise} Catu Daya dan Interferensi Radio:} Aktivitas transmisi Wi-Fi atau Bluetooth memicu fluktuasi arus dan \textit{ripple} pada suplai analog yang menimbulkan \textit{jitter} pada pembacaan ADC.
+            \item \textbf{Pemilihan Tingkat Atenuasi (\textit{Attenuation}):} Pengaturan pelemahan input ($0\text{ dB}$, $2,5\text{ dB}$, $6\text{ dB}$, atau $11\text{ dB}$) menentukan rentang ukur maksimal; pemilihan level yang terlalu besar untuk sinyal kecil menurunkan resolusi efektif.
+            \item \textbf{Impedansi Sumber dan Konflik ADC2:} Impedansi sumber sinyal yang terlalu tinggi memperlambat pengisian kapasitor \textit{sample-and-hold}, sementara kanal \textbf{ADC2} tidak dapat beroperasi bersamaan ketika modul Wi-Fi aktif.
+        \end{itemize}
+    \end{itemize}
+
+    \item \textbf{Diagram Blok Alur Komunikasi Sistem pada Percobaan 5}
+
+    \begin{center}
+        \fbox{\parbox{0.23\textwidth}{\centering \textbf{Sensor / Perangkat Serial} \\ \footnotesize (I2C / SPI / UART)}}
+        $\longrightarrow$
+        \fbox{\parbox{0.30\textwidth}{\centering \textbf{Mikrokontroler ESP32} \\ \footnotesize Akuisisi Data Serial, Pengolahan Logika, \& Pembangkitan Sinyal Kendali}}
+        $\longrightarrow$
+        \fbox{\parbox{0.25\textwidth}{\centering \textbf{Aktuator Analog / Daya} \\ \footnotesize Kendali via Kanal PWM (LEDC) / DAC}}
+    \end{center}
+
+    \begin{itemize}
+        \item \textbf{Blok Input (Sensor / Perangkat Komunikasi Serial):} Bertugas mengakuisisi parameter fisik lingkungan atau menerima instruksi perintah, lalu mengirimkan data tersebut dalam format digital melalui antarmuka komunikasi serial (I2C, SPI, atau UART) menuju ESP32.
+        \item \textbf{Blok Pemroses Utama (Mikrokontroler ESP32):} Berperan sebagai \textit{master}/pengendali pusat yang membaca paket data serial dari blok input, melakukan parsing serta pemrosesan algoritma kontrol, kemudian mengonversi hasil keputusan menjadi nilai register \textit{duty cycle} PWM atau level tegangan DAC.
+        \item \textbf{Blok Output (Aktuator Berbasis PWM / DAC):} Menerima sinyal modulasi lebar pulsa dari peripheral LEDC atau tegangan analog kontinu dari pin DAC ESP32 untuk mengatur respons kerja aktuator secara proporsional (seperti pengaturan kecepatan, sudut gerak, atau intensitas keluaran).
+    \end{itemize}
+\end{enumerate}
