@@ -1,4 +1,4 @@
-This is pdfTeX, Version 3.141592653-2.6-1.40.29 (MiKTeX 26.5) (preloaded format=pdflatex 2026.11.7)  29 NOV 2026 14:23
+This is pdfTeX, Version 3.141592653-2.6-1.40.29 (MiKTeX 26.5) (preloaded format=pdflatex 2026.11.7)  30 NOV 2026 15:54
 entering extended mode
  restricted \write18 enabled.
  file:line:error style messages enabled.
@@ -1002,7 +1002,12 @@ File: dokum/Percobaan 5/Serial monitor saat tidak multitasking.jpeg Graphic file
 <use dokum/Percobaan 5/Serial monitor saat tidak multitasking.jpeg>
 Package pdftex.def Info: dokum/Percobaan 5/Serial monitor saat tidak multitasking.jpeg  used on input line 656.
 (pdftex.def)             Requested size: 182.05078pt x 136.53809pt.
-) [19 <./dokum/Percobaan 5/Oled saat multitasking.jpeg> <./dokum/Percobaan 5/Serial monitor saat multitasking.jpeg> <./dokum/Percobaan 5/Oled saat tidak multitasking.jpeg> <./dokum/Percobaan 5/Serial monitor saat tidak multitasking.jpeg>] (LA.aux)
+<dokum/foto kelompok.jpeg, id=440, 1204.5pt x 1606.0pt>
+File: dokum/foto kelompok.jpeg Graphic file (type jpg)
+<use dokum/foto kelompok.jpeg>
+Package pdftex.def Info: dokum/foto kelompok.jpeg  used on input line 665.
+(pdftex.def)             Requested size: 102.4271pt x 136.56946pt.
+) [19 <./dokum/Percobaan 5/Oled saat multitasking.jpeg> <./dokum/Percobaan 5/Serial monitor saat multitasking.jpeg> <./dokum/Percobaan 5/Oled saat tidak multitasking.jpeg> <./dokum/Percobaan 5/Serial monitor saat tidak multitasking.jpeg> <./dokum/foto kelompok.jpeg>] (LA.aux)
  ***********
 LaTeX2e <2026-06-01>
 L3 programming layer <2026-09-09>
@@ -1018,17 +1023,17 @@ Package logreq Info: Writing requests to 'LA.run.xml'.
 
  ) 
 Here is how much of TeX's memory you used:
- 23133 strings out of 467392
- 409566 string characters out of 5405639
+ 23141 strings out of 467392
+ 409799 string characters out of 5405639
  1746252 words of memory out of 5000000
- 51933 multiletter control sequences out of 15000+600000
+ 51940 multiletter control sequences out of 15000+600000
  708331 words of font info for 89 fonts, out of 8000000 for 9000
  1141 hyphenation exceptions out of 8191
  74i,13n,79p,1581b,2187s stack positions out of 10000i,1000n,20000p,200000b,200000s
  <C:\Users\andik\AppData\Local\MiKTeX\fonts/pk/ljfour/jknappen/ec/dpi600\ectt0900.pk> <C:\Users\andik\AppData\Local\MiKTeX\fonts/pk/ljfour/jknappen/ec/dpi600\ectt1000.pk> <C:\Users\andik\AppData\Local\MiKTeX\fonts/pk/ljfour/jknappen/ec/dpi600\ectt1095.pk><C:/Users/andik/AppData/Local/Programs/MiKTeX/fonts/type1/public/amsfonts/cm/cmbx10.pfb><C:/Users/andik/AppData/Local/Programs/MiKTeX/fonts/type1/public/amsfonts/cm/cmmi10.pfb><C:/Users/andik/AppData/Local/Programs/MiKTeX/fonts/type1/public/amsfonts/cm/cmr10.pfb><C:/Users/andik/AppData/Local/Programs/MiKTeX/fonts/type1/public/amsfonts/cm/cmsy10.pfb><C:/Users/andik/AppData/Local/Programs/MiKTeX/fonts/type1/public/amsfonts/cm/cmsy8.pfb><C:/Users/andik/AppData/Local/Programs/MiKTeX/fonts/type1/public/tex-gyre/qhvb.pfb><C:/Users/andik/AppData/Local/Programs/MiKTeX/fonts/type1/public/tex-gyre/qhvbi.pfb><C:/Users/andik/AppData/Local/Programs/MiKTeX/fonts/type1/public/tex-gyre/qhvr.pfb><C:/Users/andik/AppData/Local/Programs/MiKTeX/fonts/type1/public/tex-gyre/qhvri.pfb>
-Output written on LA.pdf (20 pages, 19069770 bytes).
+Output written on LA.pdf (20 pages, 19262137 bytes).
 PDF statistics:
- 769 PDF objects out of 1000 (max. 8388607)
- 252 named destinations out of 1000 (max. 500000)
- 331 words of extra memory for PDF output out of 10000 (max. 10000000)
+ 773 PDF objects out of 1000 (max. 8388607)
+ 253 named destinations out of 1000 (max. 500000)
+ 336 words of extra memory for PDF output out of 10000 (max. 10000000)
 

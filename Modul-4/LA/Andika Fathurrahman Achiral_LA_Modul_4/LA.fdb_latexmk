@@ -1,11 +1,11 @@
 # Fdb version 4
-["biber LA"] 0 "LA.bcf" "LA.bbl" "LA" 1795937028.03245 -1
-  "LA.bcf" 1795937027 107302 9980f193ed7cc2429579111e76280db7 "pdflatex"
+["biber LA"] 0 "LA.bcf" "LA.bbl" "LA" 1796028902.92634 -1
+  "LA.bcf" 1796028901 107302 9980f193ed7cc2429579111e76280db7 "pdflatex"
   (generated)
   "LA.bbl"
   "LA.blg"
   (rewritten before read)
-["pdflatex"] 1795937022.81092 "c:/Users/andik/Downloads/Praktikum-Embed-2026-Kelompok-02/Modul-4/LA/Andika Fathurrahman Achiral_LA_Modul_4/LA.tex" "LA.pdf" "LA" 1795937028.03362 0
+["pdflatex"] 1796028889.92697 "c:/Users/andik/Downloads/Praktikum-Embed-2026-Kelompok-02/Modul-4/LA/Andika Fathurrahman Achiral_LA_Modul_4/LA.tex" "LA.pdf" "LA" 1796028902.92953 0
   "C:/Users/andik/AppData/Local/MiKTeX/fonts/map/pdftex/pdftex.map" 1795935970 121421 986c656c18d5dae14116b93751df729f ""
   "C:/Users/andik/AppData/Local/MiKTeX/fonts/pk/ljfour/jknappen/ec/dpi600/ectt0900.pk" 1794586387 17512 4c9c1cd62e7cea66bae8fe38b546a0f4 ""
   "C:/Users/andik/AppData/Local/MiKTeX/fonts/pk/ljfour/jknappen/ec/dpi600/ectt1000.pk" 1794621201 20028 5726ac9250e311e04f01d155b196be64 ""
@@ -153,12 +153,12 @@
   "Cover/Header.tex" 1795428003 817 f8f63a9414afeaaa15ca8f85d4f4ef04 ""
   "Cover/img/b401.png" 1795428003 43413 9a2fd61537067ffecada807204a078df ""
   "Cover/img/logodepart.png" 1795428003 37002 0f7871c228b1de42912bcfe0dae05fc4 ""
-  "LA.aux" 1795937027 11405 0ee0a0ac8c0bba449e422014ec38f8ee "pdflatex"
+  "LA.aux" 1796028901 11547 feec1a33172678d98c3d8d6ad558cee0 "pdflatex"
   "LA.bbl" 1795935983 0 d41d8cd98f00b204e9800998ecf8427e "biber LA"
-  "LA.out" 1795937027 7705 7f19643e0d66c5ed3ab7a86224575060 "pdflatex"
-  "LA.run.xml" 1795937027 2276 806fa917134bf096fadbd6a2548269f0 "pdflatex"
+  "LA.out" 1796028901 7705 7f19643e0d66c5ed3ab7a86224575060 "pdflatex"
+  "LA.run.xml" 1796028901 2276 806fa917134bf096fadbd6a2548269f0 "pdflatex"
   "LA.tex" 1795935766 2844 006f295f0baaecbf558f037bf8e70b9d ""
-  "P1/pengenalan.tex" 1795937017 54681 6322d9c35c091ad2790987756515ee31 ""
+  "P1/pengenalan.tex" 1796028875 54945 f57c77be2ce8c39fac2d3517fa11245a ""
   "b401.png" 1795428003 43413 9a2fd61537067ffecada807204a078df ""
   "c:/Users/andik/Downloads/Praktikum-Embed-2026-Kelompok-02/Modul-4/LA/Andika Fathurrahman Achiral_LA_Modul_4/LA.tex" 1795935766 2844 006f295f0baaecbf558f037bf8e70b9d ""
   "dokum/Percobaan 1/Animasi berhenti pada OLED.jpeg" 1795872767 190734 759856d35199d20bd494a55f3d63dc59 ""
@@ -184,6 +184,7 @@
   "dokum/Percobaan 5/Rangkaian.jpeg" 1795873851 1248111 377a4f53f09141ebfb1372d73a1a7e12 ""
   "dokum/Percobaan 5/Serial monitor saat multitasking.jpeg" 1795873878 1629772 2aca022978c5cfaac8a399911b68088d ""
   "dokum/Percobaan 5/Serial monitor saat tidak multitasking.jpeg" 1795873922 1720552 806027c35b41155fe59788bc1bd94e49 ""
+  "dokum/foto kelompok.jpeg" 1796002315 191771 100520e4fff23157ed0ad20acc2c8857 ""
   (generated)
   "LA.aux"
   "LA.bcf"
