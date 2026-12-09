@@ -1,0 +1,339 @@
+\section{Langkah-Langkah Percobaan}
+
+\subsection{Alat dan Bahan}
+Perangkat keras dan perangkat lunak yang digunakan dalam pelaksanaan praktikum pemrosesan data sensor dan dasar sistem kontrol meliputi:
+\begin{enumerate}
+    \item Mikrokontroler ESP32 (\textit{Espressif ESP32 Dev Module}).
+    \item Sensor \textit{Inertial Measurement Unit} (IMU) MPU6500.
+    \item Motor DC \textit{brushed} yang dilengkapi \textit{quadrature encoder} (tipe JGA25-370).
+    \item Modul driver motor L298N.
+    \item Dua buah tombol tekan (\textit{push button}).
+    \item Adaptor catu daya eksternal AC--DC 12~V.
+    \item Kabel penghubung (\textit{jumper}).
+    \item Laptop dengan perangkat lunak Visual Studio Code (ekstensi PlatformIO dan Serial Plotter).
+    \item Kabel data USB untuk pemrograman dan komunikasi serial.
+\end{enumerate}
+
+\subsection{Persiapan Lingkungan Pengembangan}
+Sebelum menjalankan rangkaian percobaan, dilakukan konfigurasi lingkungan pengembangan perangkat lunak dengan tahapan berikut:
+\begin{enumerate}
+    \item Memastikan ekstensi \textbf{PlatformIO} dan \textbf{Serial Plotter} (oleh \textit{badlogic}) telah terpasang pada Visual Studio Code untuk memvisualisasikan aliran data serial berformat \texttt{>nama\_variabel:\allowbreak nilai} pada \textit{baud rate} 115200~bps.
+    \item Membuat satu proyek PlatformIO baru bernama \texttt{modul5-\allowbreak filtering-\allowbreak kontrol} dengan konfigurasi board \texttt{esp32dev}, framework \texttt{arduino}, platform \texttt{espressif32@6.5.0}, dan \texttt{monitor\_speed = 115200} pada berkas \texttt{platformio.ini}.
+    \item Menggunakan satu proyek yang sama untuk seluruh percobaan (Percobaan 1 hingga Percobaan 4) dengan mengganti isi berkas \texttt{src/main.cpp} sesuai kode program masing-masing percobaan, serta selalu menekan tombol \textbf{Stop} pada panel \textit{Serial Plotter} sebelum mengunggah program baru agar port serial tidak terkunci.
+\end{enumerate}
+
+\subsection{Prosedur Percobaan}
+
+\subsubsection{Percobaan 1: Filtering Low-Pass Alpha pada MPU6500}
+Percobaan ini bertujuan mengamati derau pada pembacaan akselerometer mentah dan menguji pengaruh koefisien pembobot $\alpha$ terhadap kehalusan sinyal keluaran. Konfigurasi pengkabelan sensor MPU6500 dalam mode komunikasi $\text{I}^2\text{C}$ ditunjukkan pada Tabel~\ref{tab:wiring_mpu6500}.
+
+\begin{table}[htbp]
+    \centering
+    \caption{Konfigurasi pin rangkaian sensor IMU MPU6500 pada ESP32 (Mode $\text{I}^2\text{C}$).}
+    \label{tab:wiring_mpu6500}
+    \begin{tabularx}{\textwidth}{ll>{\raggedright\arraybackslash}X}
+        \toprule
+        \textbf{Pin MPU6500} & \textbf{Pin ESP32} & \textbf{Keterangan} \\
+        \midrule
+        SDA & GPIO 21 & Jalur data serial $\text{I}^2\text{C}$ \\
+        SCL & GPIO 22 & Jalur sinyal \textit{clock} $\text{I}^2\text{C}$ \\
+        AD0 & GND & Mengunci alamat $\text{I}^2\text{C}$ perangkat pada \texttt{0x68} \\
+        CS / NCS & 3,3~V & Ditarik tetap ke logika tinggi untuk mengaktifkan mode $\text{I}^2\text{C}$ \\
+        VCC / GND & 3,3~V / GND & Suplai daya dan referensi pentanahan sensor \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+Tahapan pelaksanaan Percobaan 1 adalah sebagai berikut:
+\begin{enumerate}
+    \item Menghubungkan modul sensor IMU MPU6500 ke papan mikrokontroler ESP32 sesuai pemetaan pin pada Tabel~\ref{tab:wiring_mpu6500}.
+    \item Menuliskan kode program Percobaan 1 pada \texttt{src/main.cpp}, melakukan proses \textit{Build \& Upload} ke ESP32, lalu membuka panel \textit{Serial Plotter} pada \textit{baud rate} 115200~bps.
+    \item Menggoyangkan sensor MPU6500 secara perlahan pada arah sumbu vertikal (sumbu Z) dan mengamati perbedaan bentuk kurva \texttt{Accel\_Mentah} terhadap kurva \texttt{Accel\_Alpha} pada layar grafik.
+    \item Mengubah nilai konstanta \texttt{FILTER\_ALPHA} secara bertahap menjadi $0{,}3$; $0{,}7$; dan $0{,}9$, mengunggah ulang program pada setiap variasi nilai, serta mengambil tangkapan layar grafik untuk membandingkan tingkat kehalusan sinyal dan tundaan respons (\textit{lag}).
+\end{enumerate}
+
+\subsubsection{Percobaan 2: Filtering Kalman pada MPU6500}
+Percobaan ini membandingkan kinerja estimasi keadaan menggunakan algoritma \textit{Kalman Filter} satu dimensi terhadap \textit{Low-Pass Filter} berbasis $\alpha$ pada sinyal akselerometer yang sama. Langkah-langkah yang dilakukan meliputi:
+\begin{enumerate}
+    \item Mempertahankan rangkaian sensor IMU MPU6500 mode $\text{I}^2\text{C}$ sesuai Tabel~\ref{tab:wiring_mpu6500}.
+    \item Mengganti kode pada \texttt{src/main.cpp} dengan program Percobaan 2 yang memuat kelas \texttt{KalmanFilter} (tahap \textit{Predict} dan \textit{Update}) sekaligus filter $\alpha$ ($\alpha = 0{,}7$) sebagai sinyal acuan.
+    \item Mengunggah program ke ESP32 dan membuka \textit{Serial Plotter} untuk memantau tiga sinyal secara bersamaan, yaitu \texttt{Accel\_Mentah}, \texttt{Accel\_Alpha}, dan \texttt{Accel\_Kalman}.
+    \item Menggoyangkan sensor seperti pada Percobaan 1 menggunakan kombinasi awal parameter kovariansi derau $Q = 0{,}001$ dan $R = 0{,}05$, lalu mencatat respons kurva \texttt{Accel\_Kalman}.
+    \item Mengubah parameter kovariansi menjadi $Q = 0{,}1$ dan $R = 1{,}0$, melakukan unggah ulang program, kemudian mengambil tangkapan layar untuk membandingkan perubahan kehalusan dan kecepatan respons filter.
+\end{enumerate}
+
+\subsubsection{Percobaan 3: Kontrol Closed-Loop On-Off dan Proportional (P) Berbasis Pulse Encoder}
+Percobaan ini membandingkan karakteristik respons kecepatan motor DC menggunakan kontrol \textit{on-off} dan kontrol \textit{Proportional} (P) dengan variabel umpan balik berupa laju pulsa encoder langsung (\texttt{pulse/detik}). Konfigurasi pengkabelan sistem motor, driver L298N, encoder, dan tombol kendali disajikan pada Tabel~\ref{tab:wiring_motor_encoder}.
+
+\begin{table}[htbp]
+    \centering
+    \caption{Konfigurasi pin rangkaian motor DC, driver L298N, \textit{quadrature encoder}, dan tombol pada ESP32.}
+    \label{tab:wiring_motor_encoder}
+    \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{0.28\textwidth}>{\raggedright\arraybackslash}p{0.25\textwidth}>{\raggedright\arraybackslash}X}
+        \toprule
+        \textbf{Komponen / Pin} & \textbf{Pin ESP32 / Tujuan} & \textbf{Keterangan} \\
+        \midrule
+        Encoder Channel A (C1) & GPIO 32 & Mode \texttt{INPUT\_PULLUP}, pemicu interupsi \texttt{RISING} \\
+        Encoder Channel B (C2) & GPIO 33 & Mode \texttt{INPUT\_PULLUP}, pembacaan arah fasa di dalam ISR \\
+        Encoder VCC / GND & 3,3~V--5~V / GND & Suplai daya dan referensi pentanahan sensor encoder \\
+        Driver L298N ENA & GPIO 25 & Sinyal PWM pengaturan kecepatan (\textit{jumper} ENA dilepas) \\
+        Driver L298N IN1 / IN2 & GPIO 26 / GPIO 27 & Pengaturan logika arah putaran motor DC \\
+        Driver L298N +12V & (+) Adaptor 12~V & Catu daya eksternal khusus motor DC \\
+        Driver L298N GND & ($-$) Adaptor 12~V \& GND ESP32 & Disatukan sebagai referensi \textit{common ground} \\
+        Motor DC M1 / M2 & Driver OUT1 / OUT2 & Keluaran daya ke terminal motor DC \\
+        Tombol Start & GPIO 14 \& GND & Mode \texttt{INPUT\_PULLUP}, target $500\text{ pulse/detik}$ \\
+        Tombol Stop & GPIO 12 \& GND & Mode \texttt{INPUT\_PULLUP}, target $0\text{ pulse/detik}$ \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+Tahapan pelaksanaan Percobaan 3 adalah sebagai berikut:
+\begin{enumerate}
+    \item Merangkai motor DC, \textit{quadrature encoder}, driver L298N dengan catu daya eksternal 12~V, serta tombol Start dan Stop sesuai Tabel~\ref{tab:wiring_motor_encoder}.
+    \item Memastikan variabel \texttt{useProportional} diatur bernilai \texttt{false} untuk menguji mode kontrol \textit{on-off}, kemudian mengunggah kode program Percobaan 3 dan membuka \textit{Serial Plotter}.
+    \item Menekan tombol Start (GPIO 14) untuk menaikkan \textit{setpoint} menjadi $500\text{ pulse/detik}$ dan mengamati pergerakan kurva \texttt{PulseRate} serta sinyal \texttt{PWM}, lalu menekan tombol Stop (GPIO 12) untuk menghentikan motor.
+    \item Memastikan grafik pembacaan encoder naik searah positif mengikuti \textit{setpoint}; apabila grafik bergerak ke arah negatif, polaritas kabel daya motor pada terminal OUT1 dan OUT2 ditukar.
+    \item Mengamati perilaku osilasi kecepatan motor di sekitar target pada mode \textit{on-off} dan mengambil tangkapan layar grafik \textit{Serial Plotter}.
+    \item Mengubah variabel \texttt{useProportional = true} dengan konstanta $K_p = 1{,}5$, mengunggah ulang program, menjalankan kembali pengujian tombol Start dan Stop, serta mengambil tangkapan layar untuk membandingkan kestabilan sistem dan galat keadaan tunak (\textit{steady-state error}).
+\end{enumerate}
+
+\subsubsection{Percobaan 4: Kontrol PID Lengkap dan Tuning Berbasis Pulse Encoder}
+Percobaan ini mengimplementasikan pengendali PID diskret lengkap beserta pembatasan akumulasi galat integral (\textit{anti-windup}) dan kompensasi ambang batas awal motor (\texttt{PWM\_MIN\_RUN = 55}). Langkah kerja yang dilakukan meliputi:
+\begin{enumerate}
+    \item Mempertahankan konfigurasi rangkaian motor DC, \textit{quadrature encoder}, driver L298N, dan kedua tombol kendali sesuai Tabel~\ref{tab:wiring_motor_encoder}.
+    \item Mengunggah kode program Percobaan 4 ke ESP32 dan membuka panel \textit{Serial Plotter}.
+    \item Menekan tombol Start (GPIO 14) untuk memberikan \textit{setpoint} $500\text{ pulse/detik}$ menggunakan parameter awal bawaan program ($K_p = 30{,}2$; $K_i = 1{,}5$; $K_d = 0{,}01$), lalu mengambil tangkapan layar grafik sebagai kondisi \textbf{sebelum tuning}.
+    \item Melakukan proses penalaan (\textit{tuning}) parameter $K_p$, $K_i$, dan $K_d$ secara bertahap dengan menguji kombinasi acuan modul, yaitu $(1;\, 0;\, 0)$, $(0{,}2;\, 0{,}8;\, 0)$, $(8;\, 1;\, 0)$, $(25;\, 2;\, 0{,}3)$, dan $(2;\, 1;\, 0{,}02)$, hingga diperoleh respons kecepatan yang stabil dan tidak berosilasi berlebihan.
+    \item Mendokumentasikan tangkapan layar \textit{Serial Plotter} pada setiap perubahan parameter serta menyimpan grafik hasil terbaik sebagai kondisi \textbf{setelah tuning} untuk dibandingkan dengan karakteristik kurva respons PID standar.
+\end{enumerate}
+
+\section{Analisis Hasil Percobaan}
+
+\subsection{Percobaan 1: Filtering Low-Pass Alpha pada MPU6500}
+Pada Percobaan 1, mikrokontroler ESP32 diprogram untuk membaca data percepatan sumbu Z dari sensor IMU MPU6500 melalui antarmuka $\text{I}^2\text{C}$ pada alamat \texttt{0x68} dengan sensitivitas bawaan $\pm 2g$ ($16384\text{ LSB}/g$), lalu mengolahnya menggunakan persamaan rekursif \textit{Low-Pass Filter} berbasis $\alpha$:
+\begin{equation}
+    y_{\text{baru}} = \alpha \cdot y_{\text{lama}} + (1 - \alpha) \cdot x_{\text{baru}}
+    \label{eq:analisis_lpf}
+\end{equation}
+Secara teoretis, pengujian variasi nilai $\alpha = 0{,}3$; $0{,}7$; dan $0{,}9$ bertujuan mengamati kompromi (\textit{trade-off}) antara peredaman derau dan tundaan fasa (\textit{phase lag}). Semakin besar nilai $\alpha$ mendekati $1$, bobot riwayat pembacaan sebelumnya semakin dominan sehingga kurva \texttt{Accel\_Alpha} menjadi lebih halus daripada \texttt{Accel\_Mentah}, tetapi responsnya lebih lambat mengikuti perubahan gerak fisik sensor.
+
+Berdasarkan hasil pengamatan pada \textit{Serial Monitor} dan \textit{Serial Plotter} untuk variasi $\alpha = 0{,}3$ maupun $\alpha = 0{,}7$, kedua variabel keluaran terbaca konstan pada nilai \texttt{Accel\_Mentah:-0.000} dan \texttt{Accel\_Alpha:-0.000} disertai pesan galat berulang:
+\begin{quote}
+    \small\texttt{[E][Wire.cpp:499] requestFrom(): i2cWriteReadNonStop returned Error -1}
+\end{quote}
+Secara teknis, galat tersebut menandakan bahwa ESP32 sebagai \textit{master} tidak menerima sinyal \textit{acknowledge} (ACK) dari alamat perangkat \texttt{0x68} saat fungsi \texttt{read16()} mengakses register \texttt{ACCEL\_XOUT\_H + 4}. Kegagalan komunikasi fisik $\text{I}^2\text{C}$ ini dipengaruhi oleh beberapa faktor perangkat keras pada rangkaian \textit{breadboard} dan papan \textit{trainer}:
+\begin{enumerate}
+    \item \textbf{Konfigurasi Pin Pemilihan Mode (\textnormal{\texttt{CS/NCS}}):} Modul MPU6500 mendukung antarmuka SPI dan $\text{I}^2\text{C}$. Apabila pin \texttt{CS} tidak ditarik tetap ke tegangan $3{,}3\text{ V}$, modul tidak terkunci pada mode $\text{I}^2\text{C}$ sehingga tidak merespons permintaan bus $\text{I}^2\text{C}$.
+    \item \textbf{Pengalamatan Perangkat (\textnormal{\texttt{AD0}}):} Pin \texttt{AD0} harus terhubung ke \texttt{GND} agar alamat $\text{I}^2\text{C}$ berada pada \texttt{0x68}. Jika pin \texttt{AD0} mengambang atau tertarik ke logika tinggi, alamat modul bergeser ke \texttt{0x69} sehingga pengalamatan \texttt{0x68} gagal.
+    \item \textbf{Kontak Jalur Data dan Clock:} Sambungan kabel \textit{jumper} pada jalur \texttt{SDA} (GPIO 21) atau \texttt{SCL} (GPIO 22) di \textit{breadboard} yang kurang rapat menyebabkan transaksi serial terputus.
+\end{enumerate}
+Akibat kegagalan pembacaan register tersebut, nilai masukan mentah $x_{\text{baru}}$ selalu bernilai nol sehingga hasil komputasi Persamaan~\eqref{eq:analisis_lpf} tetap bertahan pada $-0{,}000$ meskipun nilai konstanta $\alpha$ telah diubah.
+
+\subsection{Percobaan 2: Filtering Kalman pada MPU6500}
+Percobaan 2 membandingkan kinerja \textit{Kalman Filter} satu dimensi terhadap \textit{Low-Pass Filter} $\alpha = 0{,}7$ sebagai acuan. Berbeda dari filter $\alpha$ yang menggunakan faktor pembobot statis, \textit{Kalman Filter} memperbarui bobot \textit{Kalman Gain} ($K_k$) secara adaptif pada setiap siklus pencuplikan ($50\text{ ms}$) melalui tahap \textit{Predict} ($P_k^- = P_{k-1} + Q$) dan tahap \textit{Update}:
+\begin{equation}
+    K_k = \frac{P_k^-}{P_k^- + R}, \qquad X_k = X_{k-1} + K_k (z_k - X_{k-1})
+    \label{eq:analisis_kalman}
+\end{equation}
+Berdasarkan teori, peningkatan kovariansi derau proses ($Q$) dari $0{,}001$ menjadi $0{,}1$ membuat filter lebih cepat mengikuti perubahan dinamis sensor, sedangkan peningkatan kovariansi derau pengukuran ($R$) dari $0{,}05$ menjadi $1{,}0$ menurunkan nilai $K_k$ sehingga filter lebih kuat meredam fluktuasi pengukuran.
+
+Pada pelaksanaan praktikum, pengujian dilakukan menggunakan konfigurasi perangkat keras MPU6500 yang sama dengan Percobaan 1. Hasil pada \textit{Serial Plotter} menunjukkan ketiga sinyal (\texttt{Accel\_Mentah}, \texttt{Accel\_Alpha}, dan \texttt{Accel\_Kalman}) tetap berada pada nilai $-0{,}000$ akibat berlanjutnya galat komunikasi \texttt{i2cWriteReadNonStop} (\texttt{Error -1}). Secara algoritmik, persamaan pembaruan keadaan pada Persamaan~\eqref{eq:analisis_kalman} tetap berjalan dengan menghitung nilai $K_k$ menuju kondisi tunak berdasarkan rasio $Q$ dan $R$; namun karena variabel pengukuran $z_k$ (\texttt{rawAccel}) bernilai nol akibat terputusnya jalur $\text{I}^2\text{C}$, selisih inovasi $(z_k - X_{k-1})$ menjadi nol dan estimasi $X_k$ tidak mengalami perubahan kurva.
+
+\subsection{Percobaan 3: Kontrol Closed-Loop On-Off dan Proportional (P) Berbasis Pulse Encoder}
+Pada Percobaan 3, sistem kendali motor DC JGA25-370 menggunakan laju pulsa \textit{quadrature encoder} langsung (\texttt{pulse/detik}) yang dicuplik setiap $\Delta t = 100\text{ ms}$ dan dihaluskan terlebih dahulu menggunakan filter $\alpha = 0{,}7$. Perbandingan karakteristik teoretis dan mekanisme kerja kedua mode kontrol pada sistem ini dirangkum pada Tabel~\ref{tab:perbandingan_onoff_p}.
+
+\begin{table}[htbp]
+    \centering
+    \caption{Perbandingan karakteristik kontrol \textit{On-Off} dan kontrol \textit{Proportional} (P) pada sistem kendali kecepatan motor DC.}
+    \label{tab:perbandingan_onoff_p}
+    \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{0.23\textwidth}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X}
+        \toprule
+        \textbf{Aspek Evaluasi} & \textbf{Kontrol On-Off (\textnormal{\texttt{useProportional = false}})} & \textbf{Kontrol Proportional (\textnormal{\texttt{useProportional = true}})} \\
+        \midrule
+        Hukum Kendali & $\text{PWM} = 255$ saat $e > 0$, dan $\text{PWM} = 0$ saat $e \le 0$ & $\text{PWM} = \text{constrain}(K_p \cdot e,\, 0,\, 255)$ dengan $K_p = 1{,}5$ \\
+        Respons Transien & Akselerasi maksimum secara tiba-tiba saat target dinaikkan ke $500\text{ pulse/detik}$ & Sinyal kendali mengecil secara proporsional saat kecepatan mendekati target \\
+        Kestabilan Tunak & Berosilasi terus-menerus di sekitar \textit{setpoint} dan memicu getaran mekanis motor & Lebih halus dan stabil tanpa osilasi besar di sekitar titik kerja \\
+        Galat Tunak (\textit{Steady-State Error}) & Tidak menetap pada satu titik karena keluaran terus berpindah antara $0$ dan $255$ & Menyisakan selisih di bawah $500\text{ pulse/detik}$ karena $K_p \cdot e$ tidak cukup mengatasi gesekan motor \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+Berdasarkan dokumentasi tangkapan layar sistem kendali motor pada kondisi awal, keluaran serial terbaca pada status siaga (\textit{idle}) dengan nilai \texttt{Target:0.00,\allowbreak{} PulseRate:0.00,\allowbreak{} PWM:0}. Kondisi ini sesuai dengan alur logika program ketika tombol \textit{Stop} aktif atau sebelum tombol \textit{Start} (GPIO 14) memberikan masukan logika rendah (\texttt{LOW}) untuk mengubah variabel \texttt{targetPulseRate} menjadi $500\text{ pulse/detik}$. Saat \textit{setpoint} bernilai nol dan poros motor dalam keadaan diam, selisih kendali bernilai $e = 0$ sehingga sinyal PWM yang dikirimkan ke pin \texttt{ENA} driver L298N bernilai $0$. Selain itu, pada program diterapkan ambang penolak derau (\texttt{abs(currentCount -\allowbreak{} previousCount) > 600}) untuk mencegah lonjakan pembacaan pulsa palsu akibat pantulan sinyal mekanis maupun interferensi motor DC.
+
+\subsection{Percobaan 4: Kontrol PID Lengkap dan Tuning Berbasis Pulse Encoder}
+Percobaan 4 menggabungkan tiga aksi kendali diskret dalam fungsi \texttt{updatePID()} untuk mengatasi kelemahan kontrol \textit{on-off} maupun kontrol P murni:
+\begin{equation}
+    u(t) = K_p e(t) + K_i \sum e(t)\Delta t + K_d \frac{e(t) - e(t-\Delta t)}{\Delta t}
+    \label{eq:analisis_pid}
+\end{equation}
+Berdasarkan analisis struktur program dan parameter penalaan pada modul, setiap komponen pada implementasi PID ini memiliki peran spesifik terhadap respons motor DC:
+\begin{enumerate}
+    \item \textbf{Evaluasi Parameter Awal Sebelum Tuning ($K_p = 30{,}2$; $K_i = 1{,}5$; $K_d = 0{,}01$):} Nilai penguatan proporsional $K_p = 30{,}2$ tergolong sangat besar untuk skala galat ratusan \texttt{pulse/detik}. Pada saat target diubah menjadi $500\text{ pulse/detik}$, hasil perkalian $K_p \cdot e$ langsung menyentuh batas saturasi maksimum ($\text{PWM} = 255$), memicu lonjakan kecepatan melewati target (\textit{overshoot}), dan menimbulkan osilasi teredam ringan (\textit{underdamped}) sebelum stabil karena nilai $K_d = 0{,}01$ terlalu kecil untuk meredam laju perubahan galat secara efektif.
+    \item \textbf{Analisis Variasi Kombinasi Tuning PID:} Berdasarkan karakteristik jenis respons PID pada teori kendali, kombinasi $(K_p = 1;\, K_i = 0;\, K_d = 0)$ menghasilkan respons lambat dengan \textit{steady-state error} besar karena ketiadaan suku integral; kombinasi $(K_p = 0{,}2;\, K_i = 0{,}8;\, K_d = 0)$ cenderung mengalami akumulasi integral berlebih sehingga menimbulkan lonjakan awal sebelum melandai; kombinasi $(K_p = 8;\, K_i = 1;\, K_d = 0)$ mempercepat kenaikan kurva (\textit{rise time}) sekaligus menghilangkan galat tunak melalui suku integral; sedangkan penambahan komponen derivatif pada $(K_p = 25;\, K_i = 2;\, K_d = 0{,}3)$ maupun $(K_p = 2;\, K_i = 1;\, K_d = 0{,}02)$ berfungsi memberikan efek pengereman (\textit{damping}) untuk menekan \textit{overshoot} sehingga sistem mencapai kondisi tunak (\textit{well-tuned}) lebih cepat.
+    \item \textbf{Mekanisme Pengaman Perangkat Keras:} Pembatasan akumulasi integral pada rentang $[-150,\, 150]$ (\textit{integral clamping}) mencegah fenomena \textit{integral windup} ketika motor tertahan atau mengalami saturasi PWM, sedangkan kompensasi \texttt{PWM\_MIN\_RUN = 55} memastikan sinyal kendali positif kecil tetap mampu mengatasi zona mati (\textit{deadzone}) gesekan statis awal pada motor JGA25-370. Sebagaimana teramati pada keluaran serial \texttt{>Target:0.00,\allowbreak{} PulseRate:0.00,\allowbreak{} PWM:0}, fungsi \texttt{stopMotor()} juga secara otomatis mereset nilai \texttt{integralError} dan \texttt{previousError} menjadi nol setiap kali target dikembalikan ke $0\text{ pulse/detik}$ agar tidak menyisakan residu aksi integral pada siklus jalan berikutnya.
+\end{enumerate}
+
+\section{Hasil Tugas Modul}
+
+\begin{enumerate}
+    \item \textbf{Cara Kerja Quadcopter dalam Menyeimbangkan Bodi} \\
+    Keseimbangan sikap (\textit{attitude}) pada \textit{quadcopter} dijaga melalui sistem kendali \textit{closed-loop} yang memadukan sensor inersia, algoritma penapisan sinyal, dan pengendali PID bertingkat (\textit{cascaded PID}):
+    \begin{itemize}
+        \item \textbf{Akuisisi Data Orientasi:} Sensor \textit{Inertial Measurement Unit} (IMU) yang terdiri atas akselerometer dan giroskop (seperti MPU6500) mengukur percepatan linear dan kecepatan sudut pada tiga sumbu rotasi utama, yaitu \textit{roll} (miring kiri--kanan), \textit{pitch} (angguk depan--belakang), dan \textit{yaw} (putar mendatar).
+        \item \textbf{Penapisan Derau (\textit{Filtering} dan \textit{Sensor Fusion}):} Pembacaan sensor mentah mengandung derau frekuensi tinggi akibat getaran motor dan baling-baling. Algoritma seperti \textit{Low-Pass Filter}, \textit{Complementary Filter}, atau \textit{Kalman Filter} digunakan untuk menggabungkan data akselerometer dan giroskop sehingga diperoleh estimasi sudut kemiringan yang halus dan bebas dari penyimpangan akumulatif (\textit{drift}).
+        \item \textbf{Komputasi Koreksi PID dan Pengaturan Motor:} Pengendali membandingkan sudut aktual dengan sudut target (\textit{setpoint}, misalnya $0^\circ$ saat melayang diam/\textit{hover}). Nilai galat diolah oleh pengendali PID untuk menghitung sinyal koreksi PWM yang dikirimkan ke setiap \textit{Electronic Speed Controller} (ESC). Kecepatan putar keempat motor \textit{brushless} diatur secara diferensial---meningkatkan daya dorong pada sisi yang turun dan menurunkan daya dorong pada sisi yang naik---sehingga momen gaya kembali seimbang.
+    \end{itemize}
+
+    \item \textbf{Cara Kerja Motion Control pada 3D Printer} \\
+    Sistem \textit{motion control} pada \textit{3D printer} bekerja melalui kombinasi perencanaan lintasan cerdas dan pengendalian aktuator presisi agar kepala cetak (\textit{nozzle}) dapat bergerak cepat tanpa mengorbankan akurasi dimensi:
+    \begin{itemize}
+        \item \textbf{Perencanaan Lintasan (\textit{Trajectory Planning}):} Perintah koordinat \textit{G-code} diterjemahkan oleh mikrokontroler menjadi profil kecepatan trapesium atau kurva-S (\textit{S-curve}) yang mengatur percepatan (\textit{acceleration}), kecepatan jelajah, dan perlambatan (\textit{deceleration}) secara bertahap. Teknik ini mencegah sentakan mekanis (\textit{jerk}) saat kepala cetak berbelok tajam.
+        \item \textbf{Sinkronisasi Aktuator dan Microstepping:} Pergerakan sumbu X, Y, Z, dan ekstruder dikendalikan secara tersinkronisasi menggunakan motor \textit{stepper} dengan mode \textit{microstepping} (membagi satu langkah penuh motor menjadi puluhan hingga ratusan langkah mikro) atau motor servo berbasis umpan balik \textit{encoder} pada mesin industri berkecepatan tinggi.
+        \item \textbf{Kompensasi Dinamis dan Umpan Balik:} Pada sistem \textit{closed-loop}, sensor \textit{encoder} memantau posisi aktual poros secara waktu nyata untuk mengoreksi kehilangan langkah (\textit{step loss}), sementara algoritma kompensasi getaran seperti \textit{Input Shaping} meredam resonansi rangka mekanis sehingga hasil cetakan tetap presisi pada kecepatan tinggi.
+    \end{itemize}
+
+    \item \textbf{Penerapan Sistem Kontrol pada Alat-Alat Produksi Industri} \\
+    Ya, sistem kontrol \textit{closed-loop} (terutama arsitektur PID yang diimplementasikan pada PLC maupun DCS) diterapkan secara luas di hampir seluruh peralatan produksi industri modern. Penerapan ini bertujuan menjaga konsistensi mutu produk, efisiensi energi, dan keselamatan operasi meskipun terjadi gangguan eksternal maupun perubahan beban kerja. Beberapa contoh penerapannya meliputi:
+    \begin{itemize}
+        \item \textbf{Manufaktur dan Pengemasan:} Pengaturan kecepatan konveyor, mesin penggulung (\textit{winder}) kertas atau lembaran logam, serta pengendalian posisi lengan robot perakitan.
+        \item \textbf{Industri Proses dan Kimia:} Pengendalian suhu tungku pemanas (\textit{furnace}) dan mesin cetak injeksi plastik, pengaturan tekanan ketel uap (\textit{boiler}), serta kontrol laju aliran fluida (\textit{flow control}) dan ketinggian cairan pada tangki reaktor.
+    \end{itemize}
+
+    \item \textbf{Cara Mengubah Data Pulsa Encoder menjadi Satuan RPM} \\
+    Untuk mengonversi cacahan pulsa mentah dari \textit{quadrature encoder} menjadi kecepatan putar dalam satuan \textit{Revolutions Per Minute} (RPM), dilakukan tiga tahapan perhitungan berikut:
+    \begin{enumerate}
+        \item \textbf{Menentukan Konstanta Pulsa Total per Putaran ($\text{CPR}_{\text{total}}$):} Mengalikan resolusi dasar piringan \textit{encoder} dalam satu kali putaran penuh ($\text{CPR}_{\text{encoder}}$) dengan rasio reduksi kotak roda gigi (\textit{gearbox}) apabila motor dilengkapi \textit{gearbox}:
+        \begin{equation}
+            \text{CPR}_{\text{total}} = \text{CPR}_{\text{encoder}} \times \text{Rasio Gearbox}
+            \label{eq:tugas_cpr}
+        \end{equation}
+        (Nilai $\text{CPR}_{\text{encoder}}$ juga menyesuaikan mode pencacahan interupsi, misalnya pencacahan sisi naik pada satu kanal saja atau pencacahan keempat tepi sinyal pada Kanal A dan Kanal B).
+        \item \textbf{Menghitung Laju Pulsa (\textit{Pulse Rate}):} Mencacah pertambahan jumlah pulsa ($\Delta\text{Count}$) melalui rutin interupsi selama selang waktu pencuplikan tetap $\Delta t$ (dalam satuan detik) untuk memperoleh frekuensi pulsa $\Delta\text{Count} / \Delta t$ dalam satuan $\text{pulse/detik}$.
+        \item \textbf{Konversi ke Satuan RPM:} Membagi laju pulsa per detik dengan $\text{CPR}_{\text{total}}$ untuk memperoleh kecepatan dalam putaran per detik (RPS), lalu mengalikannya dengan $60\text{ detik/menit}$:
+        \begin{equation}
+            \text{RPM} = \left(\frac{\Delta\text{Count}}{\Delta t}\right) \times \left(\frac{60}{\text{CPR}_{\text{total}}}\right)
+            \label{eq:tugas_rpm}
+        \end{equation}
+    \end{enumerate}
+
+    \item \textbf{Langkah-Langkah Penalaan (Tuning) Kontrol PID} \\
+    Penalaan parameter $K_p$, $K_i$, dan $K_d$ bertujuan memperoleh respons sistem yang cepat mencapai \textit{setpoint}, bebas galat tunak, serta memiliki lonjakan (\textit{overshoot}) minimal. Tahapan penalaan secara manual bertahap meliputi:
+    \begin{enumerate}
+        \item \textbf{Inisialisasi Parameter:} Mengatur seluruh konstanta awal pada nilai nol ($K_p = 0$, $K_i = 0$, $K_d = 0$) dan memastikan mekanisme pengaman seperti pembatasan rentang PWM serta \textit{integral clamping} telah aktif.
+        \item \textbf{Menala Penguatan Proportional ($K_p$):} Menaikkan nilai $K_p$ secara bertahap sambil menguji respons terhadap perubahan \textit{setpoint} hingga sistem bergerak cukup cepat mendekati target tanpa menimbulkan osilasi liar (pada tahap ini masih tersisa \textit{steady-state error}).
+        \item \textbf{Menala Penguatan Integral ($K_i$):} Menaikkan nilai $K_i$ perlahan-lahan untuk menghilangkan \textit{steady-state error} hingga kurva aktual tepat menyentuh garis \textit{setpoint}, dengan tetap membatasi nilai $K_i$ agar tidak memicu \textit{overshoot} besar atau osilasi lambat.
+        \item \textbf{Menala Penguatan Derivative ($K_d$):} Menambahkan nilai $K_d$ secukupnya untuk memberikan efek redaman (\textit{damping}) ketika kurva mendekati target, sehingga menekan \textit{overshoot} dan mempercepat waktu tunak (\textit{settling time}) tanpa memperkuat derau sensor.
+        \item \textbf{Validasi Sistem:} Menguji kembali kinerja pengendali pada beberapa variasi \textit{setpoint} dan kondisi pembebanan untuk memastikan kestabilan sistem.
+    \end{enumerate}
+    Selain penalaan manual, penentuan parameter juga dapat dilakukan menggunakan metode empiris \textbf{Ziegler--Nichols} dengan mencari penguatan kritis ($K_u$) dan periode osilasi ($T_u$) saat sistem berosilasi konstan, kemudian menghitung nilai $K_p$, $K_i$, dan $K_d$ berdasarkan tabel rumus Ziegler--Nichols.
+
+    \item \textbf{Metode Kontrol yang Lebih Unggul Dibandingkan PID} \\
+    Ya, meskipun PID sangat efektif dan praktis untuk sistem linear bervariabel tunggal (\textit{Single-Input Single-Output}), terdapat metode kontrol modern dan cerdas yang memberikan performa lebih unggul pada sistem non-linear, multivariabel (\textit{Multi-Input Multi-Output}), atau memiliki tundaan waktu besar:
+    \begin{itemize}
+        \item \textbf{Model Predictive Control (MPC):} Menggunakan model matematis internal sistem untuk memprediksi perilaku keluaran pada horizon waktu ke depan dan menghitung sinyal kendali optimal dengan mempertimbangkan batas fisik (\textit{constraints}) aktuator maupun proses secara eksplisit.
+        \item \textbf{Linear Quadratic Regulator (LQR) dan Linear Quadratic Gaussian (LQG):} Metode kendali optimal berbasis ruang keadaan (\textit{state-space}) yang meminimalkan fungsi biaya (\textit{cost function}) untuk menyeimbangkan akurasi pelacakan target dan efisiensi energi aktuator; LQG memadukan LQR dengan \textit{Kalman Filter} untuk menangani derau pengukuran.
+        \item \textbf{Fuzzy Logic Control (FLC) dan Fuzzy-PID:} Mampu mengendalikan sistem yang sangat non-linear dan sulit dimodelkan secara matematis menggunakan aturan logika berbasis pengetahuan pakar, serta dapat digunakan untuk menyesuaikan parameter $K_p, K_i, K_d$ secara adaptif selama sistem beroperasi.
+        \item \textbf{Sliding Mode Control (SMC) dan Adaptive Control:} Memberikan ketahanan (\textit{robustness}) tinggi terhadap ketidakpastian model, perubahan parameter mekanis, maupun gangguan beban eksternal secara tiba-tiba.
+    \end{itemize}
+\end{enumerate} 
+
+\section{Kesimpulan}
+
+Berdasarkan pelaksanaan praktikum pemrosesan data sensor dan dasar sistem kontrol pada Modul 5, diperoleh kesimpulan sebagai berikut:
+\begin{enumerate}
+    \item \textbf{Low-Pass Filter Berbasis Alpha (Percobaan 1):} Filter $\alpha$ efektif menghaluskan derau sinyal dengan kompromi (\textit{trade-off}) antara tingkat kehalusan dan tundaan fasa (\textit{phase lag}); semakin besar nilai $\alpha$ mendekati $1$, kurva keluaran semakin halus tetapi responsnya semakin lambat. Pada pengujian fisik MPU6500, pembacaan tertahan pada $-0{,}000$ akibat galat komunikasi $\text{I}^2\text{C}$ (\texttt{Error -1}) yang dipicu oleh konfigurasi pin mode (\texttt{CS}/\texttt{AD0}) atau sambungan jalur data pada \textit{breadboard}.
+    \item \textbf{Kalman Filter 1D (Percobaan 2):} Berbeda dengan filter $\alpha$ yang memakai bobot statis, \textit{Kalman Filter} menghitung \textit{Kalman Gain} ($K$) secara adaptif pada setiap siklus melalui tahap \textit{Predict} dan \textit{Update} berdasarkan kovariansi derau proses ($Q$) dan derau pengukuran ($R$), meskipun pengujian perangkat keras masih terdampak kendala bus $\text{I}^2\text{C}$ yang sama.
+    \item \textbf{Kontrol Closed-Loop On-Off vs Proportional (Percobaan 3):} Pengendalian kecepatan motor DC menggunakan umpan balik laju pulsa encoder langsung (\texttt{pulse/detik}) tanpa konversi ke RPM berhasil menyederhanakan komputasi. Kontrol \textit{on-off} memicu osilasi terus-menerus di sekitar target ($500\text{ pulse/detik}$), sedangkan kontrol \textit{Proportional} ($K_p = 1{,}5$) menghasilkan putaran yang lebih stabil tetapi menyisakan \textit{steady-state error}.
+    \item \textbf{Kontrol PID dan Tuning (Percobaan 4):} Penggabungan aksi Proportional, Integral (untuk mengeliminasi \textit{steady-state error}), dan Derivative (untuk meredam \textit{overshoot}) menghasilkan respons kecepatan motor yang presisi ketika ditala secara tepat, serta didukung oleh pembatasan akumulasi galat (\textit{integral clamping} $[-150,\, 150]$) dan kompensasi \textit{deadzone} (\texttt{PWM\_MIN\_RUN = 55}).
+\end{enumerate}
+
+\section{Lampiran}
+
+\subsection{Dokumentasi saat praktikum}
+
+Dokumentasi pelaksanaan praktikum, susunan perangkat keras, serta tangkapan layar pengujian pada Modul 5 disajikan pada Gambar~\ref{fig:dok_rangkaian}, Gambar~\ref{fig:dok_hasil_p12}, dan Gambar~\ref{fig:dok_hasil_p34}.
+
+\begin{figure}[htbp]
+    \centering
+    \begin{minipage}[t]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth, height=4.8cm, keepaspectratio]{\detokenize{hgcgfxgf].jpeg}}
+        \caption*{(a) Praktikan bersama perangkat trainer dan laptop saat praktikum}
+    \end{minipage}
+    \hfill
+    \begin{minipage}[t]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth, height=4.8cm, keepaspectratio]{\detokenize{WhatsApp Image 2026-12-09 at 03.56.39.jpeg}}
+        \caption*{(b) Rangkaian close-up ESP32 dan sensor IMU MPU6500 pada breadboard}
+    \end{minipage}
+
+    \vspace{0.4cm}
+
+    \begin{minipage}[t]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth, height=4.8cm, keepaspectratio]{\detokenize{WhatsApp Image 2026-12-09 at 03.56.38.jpeg}}
+        \caption*{(c) Rangkaian terpadu ESP32, MPU6500, driver L298N, dan motor DC}
+    \end{minipage}
+    \hfill
+    \begin{minipage}[t]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth, height=4.8cm, keepaspectratio]{\detokenize{WhatsApp Image 2026-12-09 at 03.56.36.jpeg}}
+        \caption*{(d) Susunan catu daya dan papan trainer pada meja praktikum}
+    \end{minipage}
+    \caption{Dokumentasi pelaksanaan praktikum dan rangkaian perangkat keras Modul 5.}
+    \label{fig:dok_rangkaian}
+\end{figure}
+
+\begin{figure}[htbp]
+    \centering
+    \begin{minipage}[t]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth, height=4.6cm, keepaspectratio]{\detokenize{cjgg.jpeg}}
+        \caption*{(a) Percobaan 1: Pengujian Low-Pass Filter ($\alpha = 0{,}3$) dan log serial}
+    \end{minipage}
+    \hfill
+    \begin{minipage}[t]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth, height=4.6cm, keepaspectratio]{\detokenize{yyhchgchg.jpeg}}
+        \caption*{(b) Percobaan 1: Penyesuaian konstanta filter $\alpha = 0{,}7$}
+    \end{minipage}
+
+    \vspace{0.4cm}
+
+    \begin{minipage}[t]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth, height=4.6cm, keepaspectratio]{\detokenize{WhatsApp Image 2026-12-09 at 03.56.41.jpeg}}
+        \caption*{(c) Percobaan 2: Implementasi kelas \texttt{KalmanFilter} dan log serial}
+    \end{minipage}
+    \hfill
+    \begin{minipage}[t]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth, height=4.6cm, keepaspectratio]{\detokenize{WhatsApp Image 2026-12-09 at 03.56.35.jpeg}}
+        \caption*{(d) Percobaan 2: Data mentah dan tabel variabel pada Serial Plotter}
+    \end{minipage}
+    \caption{Tangkapan layar kode program dan keluaran serial pada Percobaan 1 dan Percobaan 2.}
+    \label{fig:dok_hasil_p12}
+\end{figure}
+
+\begin{figure}[htbp]
+    \centering
+    \begin{minipage}[t]{0.32\textwidth}
+        \centering
+        \includegraphics[width=\linewidth, height=4.0cm, keepaspectratio]{\detokenize{hjcgcgfchg.jpeg}}
+        \caption*{(a) Pengkabelan motor DC JGA25-370 dan skema driver L298N}
+    \end{minipage}
+    \hfill
+    \begin{minipage}[t]{0.32\textwidth}
+        \centering
+        \includegraphics[width=\linewidth, height=4.0cm, keepaspectratio]{\detokenize{WhatsApp Image 2026-12-09 at 03.56.42.jpeg}}
+        \caption*{(b) Tampilan Serial Plotter dan keluaran serial kontrol motor}
+    \end{minipage}
+    \hfill
+    \begin{minipage}[t]{0.32\textwidth}
+        \centering
+        \includegraphics[width=\linewidth, height=4.0cm, keepaspectratio]{\detokenize{ggcghfc.jpeg}}
+        \caption*{(c) Percobaan 3 \& 4: Pembacaan \texttt{Target}, \texttt{PulseRate}, dan \texttt{PWM}}
+    \end{minipage}
+    \caption{Dokumentasi rangkaian dan hasil pengujian kontrol kecepatan motor DC pada Percobaan 3 dan Percobaan 4.}
+    \label{fig:dok_hasil_p34}
+\end{figure}
