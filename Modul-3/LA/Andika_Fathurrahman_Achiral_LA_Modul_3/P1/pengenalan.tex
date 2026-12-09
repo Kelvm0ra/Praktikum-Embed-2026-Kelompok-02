@@ -1,15 +1,322 @@
 \section{Langkah-Langkah Percobaan}
-Bagian ini menjelaskan secara rinci tahapan atau prosedur yang dilakukan selama praktikum. Langkah-langkah ditulis secara urut dan sistematis, mulai dari persiapan alat hingga pelaksanaan percobaan. Penulisan harus jelas agar dapat dipahami oleh orang lain yang membaca laporan ini.
+
+Praktikum Modul 3 mengenai komunikasi serial dan \textit{interfacing} dilaksanakan menggunakan mikrokontroler ESP32 dengan kerangka kerja Arduino pada PlatformIO. Seluruh percobaan diatur dengan kecepatan komunikasi serial (\textit{baud rate}) sebesar $115200\text{ bps}$ untuk pemantauan data melalui Serial Monitor maupun Serial Plotter.
+
+\subsection{Percobaan 1: Komunikasi UART Antar ESP32}
+Percobaan ini dilakukan secara berpasangan antar kelompok dengan membagi peran board ESP32 sebagai pengirim (\textit{Transmitter}) dan penerima (\textit{Receiver}), kemudian bertukar peran setelah pengujian pertama selesai.
+\begin{enumerate}
+    \item Menyiapkan dua buah board ESP32 dan membuat proyek PlatformIO baru dengan konfigurasi \texttt{monitor\_speed = 115200}.
+    \item Menghubungkan jalur komunikasi serial \texttt{UART2} kedua board secara menyilang, yaitu pin \texttt{TX2} (GPIO 17) ESP32 \textit{Transmitter} ke pin \texttt{RX2} (GPIO 16) ESP32 \textit{Receiver}, serta pin \texttt{RX2} (GPIO 16) \textit{Transmitter} ke pin \texttt{TX2} (GPIO 17) \textit{Receiver}.
+    \item Menghubungkan pin \texttt{GND} kedua board ESP32 agar memiliki referensi tegangan yang sama, sementara masing-masing board tetap terhubung ke PC melalui kabel USB.
+    \item Mengunggah program \textit{Transmitter} dan \textit{Receiver} ke masing-masing board sesuai pembagian peran.
+    \item Membuka Serial Monitor pada kedua PC dengan \textit{baud rate} $115200$ dan mengamati pengiriman data pencacah (\textit{counter}) setiap $1\text{ detik}$ dari \textit{Transmitter} ke \textit{Receiver}.
+    \item Mengulangi langkah pengujian dengan menukar peran dan program antara board \textit{Transmitter} dan \textit{Receiver}.
+\end{enumerate}
+
+\subsection{Percobaan 2: Interfacing Multi-Device I2C (OLED dan MPU6500)}
+Percobaan ini menguji pengalamatan ganda pada satu jalur bus I2C yang sama antara layar OLED ($0\text{x}3\text{C}$) dan sensor IMU MPU6500 ($0\text{x}68$).
+\begin{enumerate}
+    \item Menambahkan pustaka \texttt{olikraus/U8g2@\^{}2.35.0} pada berkas \texttt{platformio.ini}.
+    \item Merangkai layar OLED dan modul MPU6500 secara paralel pada bus I2C standar ESP32, yaitu pin \texttt{SDA} ke GPIO 21 dan pin \texttt{SCL} ke GPIO 22, dengan suplai daya $3{,}3\text{ V}$ dan \texttt{GND}.
+    \item Menghubungkan pin \texttt{AD0} pada MPU6500 ke \texttt{GND} untuk mengunci alamat I2C pada $0\text{x}68$, serta menarik pin \texttt{CS/NCS} tetap ke $3{,}3\text{ V}$ agar sensor beroperasi dalam mode I2C.
+    \item Menyesuaikan definisi tipe chip layar OLED pada kode program (\texttt{OLED\_SSD1306} atau \texttt{OLED\_SH1106}), lalu melakukan proses \textit{Build} dan \textit{Upload} ke ESP32.
+    \item Membuka Serial Monitor ($115200\text{ bps}$) dan menggerakkan sensor MPU6500 ke berbagai orientasi untuk mengamati perubahan nilai akselerometer (\texttt{AX, AY, AZ}) dan giroskop (\texttt{GX, GY, GZ}) secara bersamaan pada Serial Monitor dan layar OLED.
+\end{enumerate}
+
+\subsection{Percobaan 3: Interfacing SPI pada IMU MPU6500}
+Percobaan ini mengubah antarmuka komunikasi sensor MPU6500 dari mode I2C menjadi mode SPI berkecepatan $1\text{ MHz}$.
+\begin{enumerate}
+    \item Merangkai modul MPU6500 ke pin VSPI ESP32 dengan konfigurasi pin \texttt{CS/NCS} ke GPIO 5, \texttt{MOSI} (pin \texttt{SDA}) ke GPIO 23, \texttt{MISO} (pin \texttt{AD0}) ke GPIO 19, dan \texttt{SCK} (pin \texttt{SCL}) ke GPIO 18, serta suplai $3{,}3\text{ V}$ dan \texttt{GND}.
+    \item Menuliskan kode program pembacaan register MPU6500 berbasis pustaka \texttt{SPI.h}, memverifikasi nilai register \texttt{WHO\_AM\_I} ($0\text{x}70$), serta mengukur durasi pembacaan $14\text{ byte}$ data menggunakan fungsi \texttt{micros()}.
+    \item Melakukan \textit{Build} dan \textit{Upload} program ke ESP32.
+    \item Membuka Serial Monitor dan Serial Plotter pada \textit{baud rate} $115200$ untuk mengamati data numerik serta grafik enam sumbu sensor (\texttt{AX, AY, AZ, GX, GY, GZ}) saat sensor digerakkan.
+\end{enumerate}
+
+\subsection{Percobaan 4: Pembacaan IMU MPU6500 via SPI dengan DMA}
+Percobaan ini mengimplementasikan mekanisme \textit{Direct Memory Access} (DMA) menggunakan driver \texttt{driver/spi\_master.h} untuk memindahkan paket data sensor langsung ke memori tanpa membebani CPU per \textit{byte}.
+\begin{enumerate}
+    \item Mempertahankan konfigurasi pengkabelan perangkat keras MPU6500 yang sama persis dengan Percobaan 3 (\texttt{CS} = GPIO 5, \texttt{MOSI} = GPIO 23, \texttt{MISO} = GPIO 19, \texttt{SCK} = GPIO 18).
+    \item Menuliskan program inisialisasi bus SPI pada \texttt{SPI2\_HOST} dengan kanal DMA otomatis (\texttt{SPI\_DMA\_CH\_AUTO}) serta menyiapkan \textit{buffer} memori ter-\textit{align} $4\text{ byte}$ (\texttt{txBuf} dan \texttt{rxBuf}).
+    \item Mengunggah program ke ESP32, lalu membuka Serial Monitor dan Serial Plotter ($115200\text{ bps}$).
+    \item Mengamati kestabilan pembacaan akselerometer dan giroskop secara \textit{burst} sekaligus mencatat waktu pembacaan data untuk dibandingkan dengan metode SPI biasa pada Percobaan 3.
+\end{enumerate}
+
+\subsection{Percobaan 5: Komunikasi Ethernet via SPI (W5500)}
+Percobaan ini menguji konektivitas jaringan kabel Ethernet pada ESP32 menggunakan modul W5500 melalui antarmuka SPI.
+\begin{enumerate}
+    \item Menambahkan pustaka \texttt{arduino-libraries/Ethernet@\^{}2.0.2} pada berkas \texttt{platformio.ini}.
+    \item Menghubungkan modul W5500 ke ESP32 melalui jalur SPI (\texttt{SCK} = GPIO 18, \texttt{MISO} = GPIO 19, \texttt{MOSI} = GPIO 23, \texttt{CS/SS} = GPIO 5), menarik pin \texttt{RST} dan \texttt{VCC} ke $3{,}3\text{ V}$, serta menyambungkan \texttt{GND}.
+    \item Menghubungkan kabel jaringan RJ45 dari port modul W5500 langsung ke port Ethernet pada PC/laptop.
+    \item Mengatur alamat IP statis antarmuka Ethernet pada PC Windows menjadi \texttt{192.168.1.10} dengan \textit{subnet mask} \texttt{255.255.255.0} agar berada pada satu jaringan lokal dengan ESP32 (\texttt{192.168.1.177}).
+    \item Mengunggah program konfigurasi MAC dan IP statis W5500 ke ESP32, lalu memastikan pesan \texttt{ESP32 + W5500 siap. IP: 192.168.1.177} tampil pada Serial Monitor.
+    \item Membuka Command Prompt (CMD) pada PC dan menjalankan perintah \texttt{ping 192.168.1.177} untuk menguji respons paket ICMP dari modul W5500.
+\end{enumerate}
 
 \section{Analisis Hasil Percobaan}
-Berisi pembahasan terhadap hasil yang diperoleh selama praktikum. Analisis dilakukan dengan membandingkan hasil percobaan terhadap teori, serta mengidentifikasi faktor-faktor yang memengaruhi hasil, seperti kesalahan alat atau langkah percobaan. Tujuan bagian ini adalah untuk mengevaluasi keberhasilan percobaan dan memastikan pemahaman praktikan terkait praktikum yang telah dilaksanakan.
+
+\subsection{Percobaan 1: Komunikasi UART Antar ESP32}
+Komunikasi serial asinkron menggunakan kanal perangkat keras \texttt{UART2} pada ESP32 berhasil mempertukarkan data pencacah (\textit{counter}) secara kontinu setiap $1\text{ detik}$ tanpa memerlukan jalur sinyal detak (\textit{clock}) bersama. Sinkronisasi pembacaan bit antar kedua perangkat sepenuhnya bergantung pada kesamaan konfigurasi laju bit (\textit{baud rate}) sebesar $115200\text{ bps}$ serta format bingkai data \texttt{SERIAL\_8N1} (1 \textit{start bit}, 8 \textit{data bit}, tanpa paritas, dan 1 \textit{stop bit}).
+
+Dari sisi pengkabelan, konfigurasi menyilang (\textit{crossover}) antara pin \texttt{TX2} (GPIO 17) pengirim dengan \texttt{RX2} (GPIO 16) penerima—dan sebaliknya—memastikan jalur keluaran logika pengirim terhubung langsung ke penyangga masukan penerima. Penyamaan referensi tegangan melalui jalur \texttt{GND} bersama mencegah terjadinya pergeseran level tegangan logika (\textit{floating ground}) yang dapat memicu \textit{framing error} atau karakter acak pada Serial Monitor. Penggunaan objek \texttt{HardwareSerial UART(2)} yang terpisah dari \texttt{Serial} (\texttt{UART0} pada antarmuka USB) juga terbukti krusial karena lalu lintas data antar-mikrokontroler tidak bertabrakan dengan pesan pemantauan (\textit{debugging}) ke PC. Pada pengujian pertukaran peran maupun simulasi \textit{loopback} pada Wokwi, fungsi \texttt{UART.readStringUntil('\textbackslash n')} mampu memisahkan setiap paket pesan berdasarkan karakter baris baru (\textit{newline}) secara utuh tanpa kehilangan urutan pencacah.
+
+\subsection{Percobaan 2: Interfacing Multi-Device I2C (OLED dan MPU6500)}
+Pada percobaan kedua, layar OLED dan sensor IMU MPU6500 beroperasi secara bersamaan pada satu bus I2C standar ESP32 (\texttt{SDA} = GPIO 21 dan \texttt{SCL} = GPIO 22) dengan frekuensi clock $100\text{ kHz}$. Arsitektur bus \textit{open-drain} pada I2C memungkinkan kedua perangkat berbagi jalur fisik yang sama tanpa konflik sinyal karena masing-masing memiliki alamat 7-bit yang unik, yaitu \texttt{0x3C} untuk layar OLED dan \texttt{0x68} untuk MPU6500 (diperoleh dengan menghubungkan pin \texttt{AD0} ke \texttt{GND}). Selain itu, penarikan pin \texttt{CS/NCS} MPU6500 secara tetap ke tegangan $3{,}3\text{ V}$ berhasil mengunci antarmuka internal sensor agar tetap bekerja dalam mode I2C.
+
+Proses inisialisasi diawali dengan pembacaan register \texttt{WHO\_AM\_I} (\texttt{0x75}) untuk memverifikasi keberadaan sensor di bus sebelum membangunkan perangkat dari mode tidur melalui register \texttt{PWR\_MGMT\_1} (\texttt{0x6B} $\leftarrow$ \texttt{0x00}) dan mengaktifkan \textit{Digital Low-Pass Filter} (\texttt{0x1A} $\leftarrow$ \texttt{0x03}). Pembacaan beruntun (\textit{burst read}) sebanyak $14\text{ byte}$ mulai dari register \texttt{0x3B} menghasilkan data mentah 16-bit bertanda (\textit{signed}) yang kemudian dikonversi ke satuan fisik menggunakan faktor skala sensitivitas sensor:
+\begin{itemize}
+    \item \textbf{Akselerometer ($\pm 2g$):} Nilai mentah dibagi dengan $16384\text{ LSB}/g$. Ketika sensor diletakkan mendatar dan diam, sumbu vertikal (\texttt{AZ}) terbaca mendekati $+1{,}00\,g$ akibat percepatan gravitasi bumi, sedangkan sumbu horizontal (\texttt{AX} dan \texttt{AY}) mendekati $0{,}00\,g$.
+    \item \textbf{Giroskop ($\pm 250^\circ/\text{s}$):} Nilai mentah dibagi dengan $131\text{ LSB}/(^\circ/\text{s})$. Pada kondisi diam, kecepatan sudut pada ketiga sumbu (\texttt{GX, GY, GZ}) terbaca mendekati $0{,}0^\circ/\text{s}$ dan melonjak secara proporsional saat orientasi modul diputar.
+\end{itemize}
+
+Seluruh hasil pembacaan ditampilkan serentak pada Serial Monitor dan layar OLED setiap $100\text{ ms}$. Secara waktu eksekusi bus, pengiriman penyangga piksel layar OLED melalui perintah \texttt{oled.sendBuffer()} mendominasi waktu penggunaan jalur I2C dibandingkan pembacaan $14\text{ byte}$ register sensor, tetapi pada frekuensi $100\text{ kHz}$ pembaruan tampilan tetap berlangsung mulus tanpa kegagalan transaksi (\textit{NACK}).
+
+\subsection{Percobaan 3: Interfacing SPI pada IMU MPU6500}
+Percobaan ketiga menguji antarmuka sensor MPU6500 yang sama menggunakan protokol SPI empat kabel (\texttt{SCK} = GPIO 18, \texttt{MISO} = GPIO 19, \texttt{MOSI} = GPIO 23, dan \texttt{CS} = GPIO 5) pada kecepatan $1\text{ MHz}$ (\texttt{SPI\_MODE0}). Berbeda dengan I2C yang bergantung pada alamat perangkat lunak, pemilihan perangkat pada SPI dikendalikan secara perangkat keras dengan menarik pin \texttt{CS} ke logika \texttt{LOW} sebelum transaksi dimulai dan mengembalikannya ke \texttt{HIGH} setelah selesai. Penulisan nilai \texttt{0x10} ke register \texttt{REG\_USER\_CTRL} (\texttt{0x6A}) menonaktifkan antarmuka I2C internal sehingga sensor merespons perintah SPI dengan identitas register \texttt{WHO\_AM\_I} sebesar \texttt{0x70}.
+
+Pada protokol SPI MPU6500, bit paling signifikan (MSB) pada byte alamat register berfungsi sebagai penentu arah operasi: operasi baca menerapkan masker \texttt{reg | 0x80} (MSB = 1), sedangkan operasi tulis menerapkan \texttt{reg \& 0x7F} (MSB = 0). Meskipun clock SPI meningkat sepuluh kali lipat dibandingkan I2C ($1\text{ MHz}$ terhadap $100\text{ kHz}$), fungsi \texttt{readSensorData()} pada percobaan ini masih menggunakan pendekatan \textit{blocking} berbasis \textit{polling} CPU. Di dalam perulangan \texttt{for}, prosesor harus mengeksekusi \texttt{SPI.transfer(0x00)} sebanyak 14 kali secara berurutan dan menunggu setiap siklus 8-bit selesai sebelum memproses byte berikutnya. Format keluaran \texttt{>AX:...,AY:...} pada Serial Monitor memungkinkan keenam sumbu akselerometer dan giroskop divisualisasikan secara waktu nyata pada Serial Plotter dengan respons perubahan grafik yang lebih cepat dibandingkan tampilan I2C.
+
+\subsection{Percobaan 4: Pembacaan IMU MPU6500 via SPI dengan DMA}
+Pada percobaan keempat, mekanisme pembacaan SPI ditingkatkan menggunakan driver tingkat rendah ESP-IDF (\texttt{driver/spi\_master.h}) pada kanal \texttt{SPI2\_HOST} dengan fitur \textit{Direct Memory Access} otomatis (\texttt{SPI\_DMA\_CH\_AUTO}). Berbeda dengan metode \textit{blocking} pada Percobaan 3, pengontrol DMA memindahkan seluruh paket data antara periferal SPI dan memori RAM statis secara langsung tanpa melibatkan siklus eksekusi CPU untuk setiap byte.
+
+Implementasi DMA pada ESP32 memerlukan dua penyesuaian arsitektural pada kode program, yaitu penyelarasan alamat memori penyangga sebesar $4\text{ byte}$ (\texttt{alignas(4)}) pada variabel \texttt{txBuf} dan \texttt{rxBuf}, serta pembulatan panjang transaksi menjadi kelipatan $4\text{ byte}$ melalui operasi bit \texttt{(len + 1 + 3) \& \textasciitilde 3}. Untuk pembacaan $1\text{ byte}$ alamat register ditambah $14\text{ byte}$ data sensor ($15\text{ byte}$ total), ukuran transaksi dibulatkan menjadi $16\text{ byte}$ dalam satu antrean transaksi (\texttt{spi\_device\_queue\_trans}). Perbandingan karakteristik kerja antara metode SPI biasa dan SPI berbasis DMA disajikan pada Tabel~\ref{tab:perbandingan_spi_dma}.
+
+\begin{table}[htbp]
+\centering
+\caption{Perbandingan Mekanisme Pembacaan SPI Biasa dan SPI dengan DMA pada ESP32}
+\label{tab:perbandingan_spi_dma}
+\begin{tabular}{p{3.6cm} p{5.2cm} p{5.2cm}}
+\toprule
+\textbf{Aspek Evaluasi} & \textbf{SPI Biasa (Percobaan 3)} & \textbf{SPI + DMA (Percobaan 4)} \\
+\midrule
+Pustaka / Driver & \texttt{SPI.h} (Arduino-ESP32) & \texttt{driver/spi\_master.h} (ESP-IDF) \\
+Mekanisme Transfer & \textit{Byte-by-byte polling} di dalam perulangan & Transfer paket penuh (\textit{burst}) oleh pengontrol DMA \\
+Beban Siklus CPU & CPU sibuk menunggu selesai tiap byte (\textit{blocking}) & CPU hanya mengantrekan transaksi di awal dan menunggu sinyal selesai \\
+Persyaratan Memori & Penyangga array standar di stack/heap & Penyangga statis ter-\textit{align} $4\text{ byte}$ (\texttt{alignas(4)}) dengan panjang kelipatan $4\text{ byte}$ \\
+Efisiensi Skala Data & Latensi meningkat linear seiring jumlah interupsi/polling byte & Sangat efisien untuk blok data besar karena overhead inisialisasi hanya terjadi sekali per transaksi \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Secara keseluruhan, untuk ukuran paket kecil ($14\text{ byte}$) pada kecepatan $1\text{ MHz}$, selisih waktu total transaksi (\texttt{elapsed}) antara kedua metode relatif kecil karena adanya biaya awal (\textit{overhead}) pengaturan deskriptor DMA. Namun, pada sistem tertanam dengan laju pencuplikan tinggi (\textit{interval} \texttt{loop()} dipersingkat menjadi $50\text{ ms}$), penggunaan DMA membebaskan waktu komputasi CPU sehingga prosesor dapat menjalankan tugas lain secara paralel selama transfer SPI berlangsung.
+
+\subsection{Percobaan 5: Komunikasi Ethernet via SPI (W5500)}
+Percobaan kelima menghubungkan ESP32 ke jaringan kabel lokal (LAN) melalui modul kontroler Ethernet W5500 pada jalur VSPI (\texttt{SCK} = GPIO 18, \texttt{MISO} = GPIO 19, \texttt{MOSI} = GPIO 23, \texttt{CS} = GPIO 5) dengan pin \texttt{RST} ditarik ke $3{,}3\text{ V}$. Agar komunikasi titik-ke-titik melalui kabel RJ45 dapat berlangsung, alamat IP statis ESP32 (\texttt{192.168.1.177}) dan antarmuka Ethernet PC (\texttt{192.168.1.10}) dikonfigurasi berada dalam satu segmen jaringan (\textit{subnet mask} \texttt{255.255.255.0}).
+
+Proses diagnostik pada fungsi \texttt{setup()} memisahkan pemeriksaan lapisan antarmuka SPI dan lapisan fisik kabel jaringan:
+
+\begin{enumerate}
+    \item \texttt{Ethernet.hardwareStatus()} memverifikasi komunikasi register SPI antara ESP32 dan chip W5500; status \texttt{EthernetNoHardware} menandakan kesalahan pengkabelan jalur SPI atau suplai daya modul.
+    \item \texttt{Ethernet.linkStatus()} memeriksa deteksi sinyal pembawa pada port RJ45; peringatan \texttt{LinkOFF} muncul apabila
+\end{enumerate}
 
 \section{Hasil Tugas Modul}
-Bagian ini memuat hasil dari pengerjaan tugas tambahan yang diberikan dalam modul praktikum serta penjelasan dari jawaban tersebut. 
+
+\subsection{Implementasi Kontrol Multi-Device I2C (2 MPU6050 dan 2 OLED)}
+Untuk mengendalikan empat perangkat I2C secara bersamaan pada satu bus tunggal ESP32 (\texttt{SDA} = GPIO 21 dan \texttt{SCL} = GPIO 22), setiap komponen dikonfigurasi agar memiliki alamat 7-bit yang berbeda sehingga tidak terjadi tabrakan data (\textit{bus contention}). Pemetaan alamat dan fungsi masing-masing perangkat dirangkum pada Tabel~\ref{tab:alamat_tugas_modul}.
+
+\begin{table}[htbp]
+\centering
+\caption{Konfigurasi Pengalamatan Empat Perangkat pada Satu Bus I2C}
+\label{tab:alamat_tugas_modul}
+\begin{tabular}{p{3.2cm} p{3.8cm} p{2.4cm} p{4.2cm}}
+\toprule
+\textbf{Perangkat} & \textbf{Konfigurasi Pin Alamat} & \textbf{Alamat I2C} & \textbf{Peran Sistem} \\
+\midrule
+IMU 1 (MPU6050) & Pin \texttt{AD0} dihubungkan ke \texttt{GND} & \texttt{0x68} & Sensor gerak pertama \\
+IMU 2 (MPU6050) & Pin \texttt{AD0} dihubungkan ke $3{,}3\text{ V}$ & \texttt{0x69} & Sensor gerak kedua \\
+OLED 1 (SSD1306) & Konfigurasi alamat default & \texttt{0x3C} & Menampilkan data IMU 1 \\
+OLED 2 (SSD1306) & Konfigurasi alamat alternatif & \texttt{0x3D} & Menampilkan data IMU 2 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Program pada mikrokontroler menginisialisasi dua objek layar OLED dengan alamat berbeda menggunakan metode \texttt{setI2CAddress()}, lalu melakukan pembacaan register data akselerometer dan giroskop secara bergantian dari alamat \texttt{0x68} dan \texttt{0x69} untuk ditampilkan pada masing-masing layar OLED.
+
+\begin{lstlisting}[caption={Kode Program Kontrol 2 Sensor MPU6050 dan 2 Layar OLED pada Satu Bus I2C}, label={lst:tugas_modul_i2c}]
+#include <Arduino.h>
+#include <Wire.h>
+#include <U8g2lib.h>
+
+#define SDA_PIN 21
+#define SCL_PIN 22
+
+#define IMU1_ADDR  0x68  // Pin AD0 -> GND
+#define IMU2_ADDR  0x69  // Pin AD0 -> 3.3V
+#define OLED1_ADDR 0x3C
+#define OLED2_ADDR 0x3D
+
+U8G2_SSD1306_128X64_NONAME_F_HW_I2C oled1(U8G2_R0, U8X8_PIN_NONE);
+U8G2_SSD1306_128X64_NONAME_F_HW_I2C oled2(U8G2_R0, U8X8_PIN_NONE);
+
+bool writeRegister(uint8_t devAddr, uint8_t reg, uint8_t value) {
+    Wire.beginTransmission(devAddr);
+    Wire.write(reg);
+    Wire.write(value);
+    return Wire.endTransmission() == 0;
+}
+
+bool readRegisters(uint8_t devAddr, uint8_t reg, uint8_t *data, uint8_t len) {
+    Wire.beginTransmission(devAddr);
+    Wire.write(reg);
+    if (Wire.endTransmission(false) != 0) return false;
+
+    uint8_t received = Wire.requestFrom(devAddr, len, (uint8_t)true);
+    if (received != len) {
+        while (Wire.available()) Wire.read();
+        return false;
+    }
+
+    for (uint8_t i = 0; i < len; i++) {
+        data[i] = Wire.read();
+    }
+    return true;
+}
+
+int16_t toInt16(uint8_t highByte, uint8_t lowByte) {
+    return (int16_t)(((uint16_t)highByte << 8) | lowByte);
+}
+
+bool initIMU(uint8_t devAddr) {
+    if (!writeRegister(devAddr, 0x6B, 0x00)) return false; // Wake up
+    delay(50);
+    if (!writeRegister(devAddr, 0x1B, 0x00)) return false; // Gyro +/- 250 dps
+    if (!writeRegister(devAddr, 0x1C, 0x00)) return false; // Accel +/- 2g
+    if (!writeRegister(devAddr, 0x1A, 0x03)) return false; // DLPF
+    return true;
+}
+
+void processAndDisplay(U8G2 &display, const char *label, uint8_t imuAddr) {
+    uint8_t raw[14];
+    char line[24];
+
+    display.clearBuffer();
+    display.setFont(u8g2_font_5x7_tr);
+    display.drawStr(0, 8, label);
+    display.drawHLine(0, 11, 128);
+
+    if (!readRegisters(imuAddr, 0x3B, raw, 14)) {
+        display.drawStr(0, 32, "IMU TERPUTUS / NACK");
+        display.sendBuffer();
+        return;
+    }
+
+    float ax = toInt16(raw[0], raw[1]) / 16384.0f;
+    float ay = toInt16(raw[2], raw[3]) / 16384.0f;
+    float az = toInt16(raw[4], raw[5]) / 16384.0f;
+    float gx = toInt16(raw[8], raw[9]) / 131.0f;
+    float gy = toInt16(raw[10], raw[11]) / 131.0f;
+    float gz = toInt16(raw[12], raw[13]) / 131.0f;
+
+    snprintf(line, sizeof(line), "AX:%+.2f AY:%+.2f", ax, ay);
+    display.drawStr(0, 23, line);
+    snprintf(line, sizeof(line), "AZ:%+.2f g", az);
+    display.drawStr(0, 33, line);
+    snprintf(line, sizeof(line), "GX:%+.1f GY:%+.1f", gx, gy);
+    display.drawStr(0, 46, line);
+    snprintf(line, sizeof(line), "GZ:%+.1f dps", gz);
+    display.drawStr(0, 56, line);
+
+    display.sendBuffer();
+}
+
+void setup() {
+    Serial.begin(115200);
+    Wire.begin(SDA_PIN, SCL_PIN);
+    Wire.setClock(100000);
+
+    oled1.setI2CAddress(OLED1_ADDR * 2);
+    oled1.begin();
+
+    oled2.setI2CAddress(OLED2_ADDR * 2);
+    oled2.begin();
+
+    initIMU(IMU1_ADDR);
+    initIMU(IMU2_ADDR);
+}
+
+void loop() {
+    processAndDisplay(oled1, "IMU 1 (0x68) -> OLED 1", IMU1_ADDR);
+    processAndDisplay(oled2, "IMU 2 (0x69) -> OLED 2", IMU2_ADDR);
+    delay(100);
+}
+\end{lstlisting}
+
+Berdasarkan hasil simulasi pada Wokwi (Gambar~\ref{fig:tugas_wokwi}), kedua layar OLED berhasil menampilkan nilai akselerometer dan giroskop dari masing-masing sensor MPU6050 secara independen ketika nilai pergeseran dan rotasi pada tiap sensor diubah.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.88\textwidth]{\detokenize{Screenshot 2026-12-09 230401.png}}
+    \caption{Hasil Simulasi Wokwi Kontrol 2 Sensor MPU6050 dan 2 Layar OLED pada Satu Bus I2C}
+    \label{fig:tugas_wokwi}
+\end{figure}
+
+\subsection{Jawaban Pertanyaan Analisis}
+
+\begin{enumerate}
+    \item \textbf{Mekanisme Pembedaan Keempat Perangkat pada Pin yang Sama:} \\
+    Keempat perangkat dapat dibedakan karena protokol I2C menerapkan mekanisme \textit{software addressing} pada setiap awal frame komunikasi. Setiap kali ESP32 (\textit{master}) membangkitkan kondisi \textit{START}, byte pertama yang dikirimkan melalui jalur \texttt{SDA} berisi $7\text{ bit}$ alamat tujuan dan $1\text{ bit}$ arah operasi (\textit{Read/Write}). Seluruh perangkat \textit{slave} di bus mendengarkan byte alamat tersebut, tetapi hanya perangkat dengan alamat yang cocok yang akan merespons sinyal \textit{Acknowledge} (\texttt{ACK}) dan memproses data berikutnya, sedangkan tiga perangkat lainnya tetap pasif (\textit{high-impedance}):
+    \begin{itemize}
+        \item \textbf{IMU 1} merespons alamat \texttt{0x68} karena pin \texttt{AD0} ditarik ke \texttt{GND} (bit LSB alamat = 0).
+        \item \textbf{IMU 2} merespons alamat \texttt{0x69} karena pin \texttt{AD0} ditarik ke $3{,}3\text{ V}$ (bit LSB alamat = 1).
+        \item \textbf{OLED 1} merespons alamat \texttt{0x3C} dan \textbf{OLED 2} merespons alamat \texttt{0x3D}.
+    \end{itemize}
+
+    \item \textbf{Dampak Pelepasan Salah Satu Sensor IMU terhadap Tiga Perangkat Lainnya:} \\
+    \textbf{Ya, ketiga perangkat lainnya tetap dapat berfungsi normal tanpa perlu mengubah pengkabelan maupun kode program}, dengan penjelasan sebagai berikut:
+    \begin{itemize}
+        \item \textbf{Sisi Perangkat Keras (Topologi Bus):} Jalur \texttt{SDA} dan \texttt{SCL} I2C terhubung secara paralel dengan konfigurasi \textit{open-drain}. Melepas satu perangkat tidak memutus kontinuitas jalur sinyal menuju ketiga perangkat lainnya.
+        \item \textbf{Sisi Protokol dan Kode Program:} Ketika ESP32 memanggil alamat IMU yang dilepas, tidak ada perangkat yang menarik jalur \texttt{SDA} ke logika \texttt{LOW} pada siklus clock ke-9 sehingga terjadi kondisi \textit{Not Acknowledge} (\texttt{NACK}). Fungsi \texttt{Wire.endTransmission()} segera mengembalikan status kesalahan non-nol dan melewati transaksi sensor tersebut tanpa menghentikan eksekusi \texttt{loop()}. Akibatnya, sensor IMU yang tersisa beserta kedua layar OLED tetap menerima dan menampilkan data secara normal (dengan catatan fungsi \texttt{setup()} tidak menggunakan jebakan perulangan tak hingga \texttt{while(true)} yang menghentikan seluruh program saat satu sensor gagal diinisialisasi).
+    \end{itemize}
+
+    \item \textbf{Alasan Pendekatan Berbagi Pin Tidak Berlaku untuk Sensor Analog Biasa:} \\
+    Pendekatan berbagi jalur tidak dapat diterapkan pada modul sensor analog karena perbedaan mendasar antara \textbf{sinyal analog kontinu} dan \textbf{protokol komunikasi digital berbasis bus}:
+    \begin{itemize}
+        \item \textbf{Tidak Ada Mekanisme Pengalamatan dan \textit{Multiplexing}:} Sensor analog mengeluarkan tegangan kontinu secara terus-menerus sesuai besaran fisis yang diukur. Jika dua atau lebih keluaran sensor analog disatukan pada satu pin ADC ESP32, akan terjadi \textbf{tabrakan tegangan (\textit{short-circuit} antar-keluaran)} serta superposisi sinyal yang merusak akurasi pembacaan maupun komponen sensor itu sendiri.
+        \item \textbf{Syarat Komunikasi Berbasis Bus:} Berbagi pin hanya dimungkinkan pada protokol komunikasi digital sinkron/asinkron yang memiliki aturan arbitrase dan seleksi perangkat (seperti pengalamatan 7-bit pada I2C atau jalur \textit{Chip Select} pada SPI), serta menggunakan driver keluaran \textit{open-drain} atau \textit{tri-state} sehingga perangkat yang tidak sedang dipilih berada dalam kondisi impedansi tinggi (\textit{high-Z}) dan tidak mengganggu jalur data bersama.
+    \end{itemize}
+\end{enumerate}
 
 \section{Kesimpulan}
-Kesimpulan berisi ringkasan dari hasil praktikum dan hal-hal penting yang didapatkan. Bagian ini menjawab tujuan praktikum, mencantumkan hasil yang sesuai atau tidak sesuai dengan teori, serta pembelajaran yang diperoleh oleh praktikan.
+
+Berdasarkan rangkaian percobaan komunikasi serial dan \textit{interfacing} pada Modul 3, dapat disimpulkan beberapa hal berikut:
+
+\begin{itemize}
+    \item \textbf{Komunikasi UART Antar ESP32:} Pertukaran data serial asinkron menggunakan \texttt{UART2} (\texttt{TX2} = GPIO 17, \texttt{RX2} = GPIO 16) berhasil dilakukan dengan pengkabelan menyilang (\textit{crossover}), penyamaan jalur \texttt{GND}, serta konfigurasi \textit{baud rate} yang identik ($115200\text{ bps}$) tanpa memerlukan sinyal \textit{clock} bersama.
+    \item \textbf{Interfacing Multi-Device I2C:} Protokol I2C memungkinkan pengoperasian beberapa perangkat secara bersamaan pada satu jalur bus tunggal (\texttt{SDA} = GPIO 21, \texttt{SCL} = GPIO 22) melalui pengalamatan unik 7-bit, baik pada konfigurasi dua perangkat (OLED \texttt{0x3C} dan MPU6500 \texttt{0x68}) maupun empat perangkat sekaligus pada tugas modul (\texttt{0x3C}, \texttt{0x3D}, \texttt{0x68}, dan \texttt{0x69}).
+    \item \textbf{Interfacing SPI pada Sensor IMU:} Pengubahan jalur komunikasi MPU6500 ke mode SPI (\texttt{CS} = GPIO 5, \texttt{SCK} = GPIO 18, \texttt{MISO} = GPIO 19, \texttt{MOSI} = GPIO 23) pada frekuensi $1\text{ MHz}$ meningkatkan kecepatan transfer data sensor dibandingkan I2C, dengan pemilihan perangkat yang dikendalikan langsung melalui sinyal \textit{Chip Select}.
+    \item \textbf{Efisiensi SPI dengan DMA:} Penggunaan fitur \textit{Direct Memory Access} (\texttt{SPI\_DMA\_CH\_AUTO}) memindahkan paket data sensor langsung ke penyangga memori ter-\textit{align} $4\text{ byte}$, sehingga mengurangi beban siklus CPU dibandingkan metode \textit{polling} byte-demi-byte pada SPI biasa.
+    \item \textbf{Komunikasi Ethernet W5500 via SPI:} Modul W5500 berhasil menghubungkan ESP32 ke jaringan lokal menggunakan alamat IP statis (\texttt{192.168.1.177}) dan merespons paket \textit{ICMP ping} dari PC secara otomatis melalui mesin protokol TCP/IP bawaan chip tanpa membebani perulangan utama (\texttt{loop()}) pada mikrokontroler[cite: 1].
+\end{itemize}
 
 \section{Lampiran}
-\subsection{Dokumentasi saat praktikum}
-Menampilkan foto selama pelaksanaan praktikum. Dokumentasi meliputi foto alat yng digunakan dan foto praktikan saat praktikum. Tujuannya sebagai bukti telah dilakukan kegiatan praktikum.
+
+\subsection{Dokumentasi saat Praktikum}
+Dokumentasi berikut menampilkan hasil simulasi rangkaian dan keluaran program pada perangkat lunak Wokwi untuk Modul 3 (Komunikasi Serial dan \textit{Interfacing}) sebagai bukti pelaksanaan kegiatan praktikum.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.88\textwidth]{\detokenize{Screenshot 2026-12-09 224741.png}}
+    \caption{Rangkaian Simulasi Percobaan 1: Komunikasi Serial UART2 (\texttt{TX2} ke \texttt{RX2}) pada ESP32}
+    \label{fig:lamp_p1}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.88\textwidth]{\detokenize{Screenshot 2026-12-09 225104.png}}
+    \caption{Hasil Simulasi Percobaan 2: Pembacaan IMU dan Tampilan Layar OLED pada Satu Bus I2C}
+    \label{fig:lamp_p2}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.88\textwidth]{\detokenize{Screenshot 2026-12-09 225310.png}}
+    \caption{Hasil Simulasi Percobaan 3: Pengujian Kode SPI dengan \textit{Logic Analyzer} pada Wokwi}
+    \label{fig:lamp_p3}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.88\textwidth]{\detokenize{Screenshot 2026-12-09 230401.png}}
+    \caption{Hasil Simulasi Tugas Modul: Kontrol 2 Sensor MPU6050 (\texttt{0x68}, \texttt{0x69}) dan 2 OLED (\texttt{0x3C}, \texttt{0x3D}) pada Satu Bus I2C}
+    \label{fig:lamp_tugas}
+\end{figure}
